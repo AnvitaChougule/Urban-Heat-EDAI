@@ -1,0 +1,302 @@
+# Pune Urban Heat Web Application - REST API Documentation
+
+Base URLs:
+- **Node.js Express Backend**: `http://localhost:5000/api`
+- **Python FastAPI ML Microservice**: `http://localhost:8000`
+
+---
+
+## 1. Authentication Endpoints
+
+### Register User
+- **Method**: `POST`
+- **Endpoint**: `/api/auth/register`
+- **Request Body**:
+  ```json
+  {
+    "username": "dr_patil",
+    "email": "dr_patil@puneuniv.ac.in",
+    "password": "Password@123",
+    "full_name": "Dr. Rajesh Patil",
+    "organization": "Savitribai Phule Pune University",
+    "role": "researcher"
+  }
+  ```
+- **Response (201 Created)**:
+  ```json
+  {
+    "success": true,
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "user": {
+      "id": 3,
+      "username": "dr_patil",
+      "email": "dr_patil@puneuniv.ac.in",
+      "full_name": "Dr. Rajesh Patil",
+      "role": "researcher"
+    }
+  }
+  ```
+
+### User Login
+- **Method**: `POST`
+- **Endpoint**: `/api/auth/login`
+- **Request Body**:
+  ```json
+  {
+    "emailOrUsername": "admin",
+    "password": "Admin@123"
+  }
+  ```
+- **Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "user": {
+      "id": 1,
+      "username": "admin",
+      "email": "admin@puneheat.gov.in",
+      "full_name": "PMC Urban Heat Administrator",
+      "role": "admin",
+      "organization": "Pune Municipal Corporation"
+    }
+  }
+  ```
+
+### Get Authenticated User Profile
+- **Method**: `GET`
+- **Endpoint**: `/api/auth/me`
+- **Headers**: `Authorization: Bearer <TOKEN>`
+- **Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "user": {
+      "id": 1,
+      "username": "admin",
+      "email": "admin@puneheat.gov.in",
+      "full_name": "PMC Urban Heat Administrator",
+      "role": "admin"
+    }
+  }
+  ```
+
+---
+
+## 2. Dashboard Endpoints
+
+### Overview Metrics
+- **Method**: `GET`
+- **Endpoint**: `/api/dashboard/overview`
+- **Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "metrics": {
+      "total_observations": 3584448,
+      "prediction_year": 2025,
+      "anchor_year": 2024,
+      "historical_years_covered": [2020, 2021, 2022, 2023, 2024, 2025],
+      "city_name": "Pune, Maharashtra",
+      "model_type": "Physics Ts_phys + CatBoost Residual Correction",
+      "catboost_r2": 0.8903,
+      "catboost_mae": 1.4776,
+      "average_predicted_lst": 36.85,
+      "maximum_predicted_lst": 48.95,
+      "minimum_predicted_lst": 24.12
+    },
+    "regional_distribution": [
+      { "region_id": "R1", "name": "R1 (NW)", "mean_lst": 34.62, "observed_2024": 33.91, "anomaly": 0.71 },
+      { "region_id": "R3", "name": "R3 (Core)", "mean_lst": 37.28, "observed_2024": 36.21, "anomaly": 1.07 }
+    ]
+  }
+  ```
+
+---
+
+## 3. Dataset Endpoints
+
+### Metadata Inspection
+- **Method**: `GET`
+- **Endpoint**: `/api/dataset/metadata`
+- **Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "metadata": {
+      "total_rows": 3584448,
+      "num_row_groups": 4,
+      "total_columns": 91,
+      "historical_years": [2020, 2021, 2022, 2023, 2024, 2025],
+      "file_size_mb": 521.69
+    }
+  }
+  ```
+
+### Filtered Historical Records (Pagination)
+- **Method**: `GET`
+- **Endpoint**: `/api/dataset/records?year=2024&limit=50&offset=0`
+- **Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "year": 2024,
+    "total_records": 597408,
+    "limit": 50,
+    "offset": 0,
+    "records": [
+      {
+        "cell_id": 100001,
+        "year": 2024,
+        "season": "summer",
+        "lat": 18.5204,
+        "lon": 73.8567,
+        "LST": 36.42,
+        "NDVI": 0.24,
+        "NDBI": 0.38,
+        "albedo": 0.15,
+        "wind_speed": 2.8
+      }
+    ]
+  }
+  ```
+
+---
+
+## 4. Prediction Endpoints
+
+### Trigger Prediction
+- **Method**: `POST`
+- **Endpoint**: `/api/predictions/run`
+- **Request Body**:
+  ```json
+  {
+    "target_year": 2025,
+    "anchor_year": 2024,
+    "sample_frac": 0.10,
+    "compute_shap": true
+  }
+  ```
+- **Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "job_id": "run_2025_9b7a4d1f",
+    "status": "pending",
+    "message": "Prediction job run_2025_9b7a4d1f launched in background for year 2025"
+  }
+  ```
+
+### Map Data Points
+- **Method**: `GET`
+- **Endpoint**: `/api/predictions/:id/map-data?max_points=2500&region_id=R3`
+- **Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "total_available_points": 18411,
+    "returned_points": 2500,
+    "points": [
+      {
+        "lat": 18.5204,
+        "lon": 73.8567,
+        "lst": 37.30,
+        "physics_lst": 36.42,
+        "residual": 0.88,
+        "region_id": "R3",
+        "ward": "Admin Ward 08 KasbaVishrambaugwada",
+        "ndvi": 0.21,
+        "ndbi": 0.42,
+        "albedo": 0.14
+      }
+    ]
+  }
+  ```
+
+---
+
+## 5. SHAP Explainability Endpoints
+
+### Global Feature Importance
+- **Method**: `GET`
+- **Endpoint**: `/api/shap/global`
+- **Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "model": "CatBoost Residual Regressor",
+    "feature_importance": [
+      { "rank": 1, "feature": "wind_speed", "mean_abs_shap": 3.4899, "mean_signed_shap": -1.6008 },
+      { "rank": 2, "feature": "era5_u10", "mean_abs_shap": 1.3113, "mean_signed_shap": -0.6025 },
+      { "rank": 3, "feature": "NDBI", "mean_abs_shap": 0.8085, "mean_signed_shap": 0.1334 }
+    ]
+  }
+  ```
+
+### Local Coordinate Explanation
+- **Method**: `POST`
+- **Endpoint**: `/api/shap/local`
+- **Request Body**:
+  ```json
+  {
+    "lat": 18.5204,
+    "lon": 73.8567
+  }
+  ```
+- **Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "explanation": {
+      "physics_lst_C": 36.42,
+      "base_residual_C": -0.354,
+      "predicted_residual_C": 0.882,
+      "final_predicted_lst_C": 37.302,
+      "ward": "Admin Ward 08 KasbaVishrambaugwada",
+      "region_id": "R3",
+      "top_heating_drivers": [
+        { "feature": "NDBI", "value": "0.42", "shap_value": 0.72, "direction": "heating" }
+      ],
+      "top_cooling_buffers": [
+        { "feature": "wind_speed", "value": "2.8", "shap_value": -0.38, "direction": "cooling" }
+      ]
+    }
+  }
+  ```
+
+---
+
+## 6. Reports & Policy Recommendations
+
+### Regional Recommendations
+- **Method**: `GET`
+- **Endpoint**: `/api/recommendations/:id`
+- **Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "recommendation_list": [
+      {
+        "region_id": "R3",
+        "severity_level": "Critical Hotspot",
+        "mean_predicted_lst_C": 37.28,
+        "forecast_minus_2024_C": 1.07,
+        "key_drivers": ["NDBI", "impervious_frac", "canyon_hw"],
+        "recommended_interventions": [
+          {
+            "category": "Cool Roofs & High-Albedo Surface Coatings",
+            "suggested_intervention": "Apply certified SRI > 78 cool roof coatings.",
+            "why_it_helps": "Decreases shortwave solar heat absorption.",
+            "expected_direction": "Cooling: 2.0°C - 4.5°C roof surface reduction",
+            "confidence": "Very High"
+          }
+        ]
+      }
+    ]
+  }
+  ```
+
+### Markdown Report Download
+- **Method**: `GET`
+- **Endpoint**: `/api/reports/:id/download`
+- **Response**: File attachment `pune_heat_report_<id>.md` (Content-Type: `text/markdown`)

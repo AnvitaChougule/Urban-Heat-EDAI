@@ -1,0 +1,70 @@
+
+# =====================================
+# 1. SECRETS AND ENVIRONMENT VARIABLES
+# =====================================
+.env
+.env.*
+!.env.example
+
+*.pem
+*.key
+credentials.json
+secrets.json
+
+# =====================================
+# 2. LARGE DATASETS AND MODEL FILES
+# =====================================
+*.parquet
+*.cbm
+*.joblib
+*.pkl
+*.pickle
+*.h5
+*.hdf5
+*.pt
+*.pth
+
+# =====================================
+# 3. PYTHON
+# =====================================
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+env/
+ENV/
+
+# =====================================
+# 4. NODE.JS AND REACT
+# =====================================
+node_modules/
+**/node_modules/
+dist/
+build/
+.vite/
+coverage/
+.npm/
+
+# =====================================
+# 5. LOGS AND TEMPORARY FILES
+# =====================================
+*.log
+*.tmp
+*.bak
+.cache/
+temp/
+tmp/
+.DS_Store
+Thumbs.db
+
+# =====================================
+# 6. IDE FILES
+# =====================================
+.vscode/
+.idea/
+*.swp
+*.swo
