@@ -80,7 +80,7 @@ Tested against live Node.js Express server (`:5000`) communicating with Python F
 ## 3. EDAI v6 Self-Test (2026-11-25)
 
 Run against the three running services (ML 8000, backend 5000, frontend 3000) after the v6 integration and the
-move to `data/v6/`. Result: **59 / 59 checks passed**.
+move to `data/v6/`. Result: **64 / 64 checks passed** (59 at the v6 integration, plus 5 report / export checks).
 
 | Area | Checks |
 |---|---|
@@ -90,6 +90,7 @@ move to `data/v6/`. Result: **59 / 59 checks passed**.
 | v6 evidence | status, heat stress (4 seasons), hotspot cells, heat index, drivers, trends, seasonal zones (2021, 2025), scenarios, plan, plan placement, 2025 hold-out (predicted P90 within 1 °C of measured), hold-out map, model vs actual, validation |
 | Cooling simulator | options, status, each of 6 options on R4 at 30 % coverage (8–15 s each), trees + roofs on all dates (24 s), empty request rejected (422) |
 | v6 heatmaps | info, PNG per season / kind (≈0.5–2 s first render, cached), invalid season rejected (400) |
+| Reports & export | report JSON (≥ 9 sections), HTML with embedded maps, Markdown attachment, CSV ZIP, heatmap PNG |
 
 Findings recorded during testing:
 - Legacy CatBoost "2025 forecast" over-states P90 by ~5 °C (replays 2024 weather) — labelled legacy; 2025 numbers

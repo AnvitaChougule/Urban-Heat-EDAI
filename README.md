@@ -25,6 +25,8 @@ $$\text{LST} = \text{date level} + \underbrace{(T_{s,\text{phys}} - \overline{T_
 - **Optimal Plan** — cost vs cooling curve, per-cell placement map, plan by region, effect on hotspots.
 - **Trends & Seasonal Zones** — Theil–Sen trends 2020–2025, year-jump flags, hottest / coldest regions per season.
 - **Model Validation** — temporal and spatial-block CV, ablation, interval coverage, ALE, model vs actual.
+- **Reports & export** — the full assessment as a printable report (HTML / PDF, Markdown), all tables as a CSV ZIP
+  (including every 100 m cell) and every heatmap as PNG.
 - **LLM reasoning & live news** — OpenRouter (free models, with fallback) or Groq; Serper news search. Optional:
   without keys the app uses a rule-based engine and curated events.
 - **Legacy CatBoost pipeline** — kept for comparison (Prediction Engine, SHAP pages). Its "2025 forecast" replays

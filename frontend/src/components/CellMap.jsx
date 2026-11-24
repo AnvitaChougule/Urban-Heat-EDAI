@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { MapContainer, TileLayer, Rectangle, Popup, GeoJSON, useMap, useMapEvents } from 'react-leaflet';
 
@@ -30,14 +30,33 @@ function useWards() {
   return w;
 }
 
+/**
+ * Fit the map to the wards, and keep it correct when the container changes size. Leaflet measures its box once at
+ * start-up; inside a card that is still laying out, that size is wrong, so the view lands off-centre and cells are
+ * clipped against the wrong bounds (an empty map). A ResizeObserver re-measures and re-fits until the user pans/zooms.
+ */
 function FitToWards({ wards }) {
   const map = useMap();
+  const userMoved = useRef(false);
   useEffect(() => {
-    if (!wards) return;
-    try {
-      const b = L.geoJSON(wards).getBounds();
-      if (b.isValid()) map.fitBounds(b, { padding: [10, 10] });
-    } catch { /* keep default view */ }
+    if (!wards) return undefined;
+    let bounds = null;
+    try { bounds = L.geoJSON(wards).getBounds(); } catch { /* keep default view */ }
+    const fit = () => {
+      map.invalidateSize({ animate: false });
+      if (bounds && bounds.isValid() && !userMoved.current) map.fitBounds(bounds, { padding: [10, 10], animate: false });
+    };
+    const markUser = () => { userMoved.current = true; };
+    map.on('dragstart', markUser);
+    map.getContainer().addEventListener('wheel', markUser, { passive: true });
+    fit();
+    const t = setTimeout(fit, 250);               // after the surrounding layout settles
+    const ro = new ResizeObserver(() => fit());
+    ro.observe(map.getContainer());
+    return () => {
+      clearTimeout(t); ro.disconnect(); map.off('dragstart', markUser);
+      map.getContainer().removeEventListener('wheel', markUser);
+    };
   }, [wards, map]);
   return null;
 }

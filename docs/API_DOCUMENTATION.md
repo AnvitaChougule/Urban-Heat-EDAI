@@ -316,6 +316,10 @@ All are served by the ML service under `/v6/...` and proxied by the backend unde
 | `GET /api/v6/holdout-2025/map` | `max_points`, `season`, `region` | per-cell 2025 means `{lat, lon, pred, obs, err, region, dates}` (municipal area) |
 | `GET /api/v6/heatmap/info` | — | per-season colour scale, means, P90, cell MAE / bias / R² |
 | `GET /api/v6/heatmap/{season}/{kind}.png` | `season` ∈ Pre-Monsoon, Post-Monsoon, Winter, All; `kind` ∈ predicted, observed, error, comparison; `refresh=true` re-renders | **PNG** raster heatmap on the 100 m grid |
+| `GET /api/v6/report` | — | the assessment report as content blocks + Markdown + export list (includes AI analysis / news only if already computed) |
+| `GET /api/v6/report.html` | `download=true` for an attachment | **HTML** report, single file with embedded maps; print it to save as PDF |
+| `GET /api/v6/report.md` | — | **Markdown** report (attachment) |
+| `GET /api/v6/export/tables.zip` | — | **ZIP** of every report table as CSV, incl. 2025 values for each 100 m cell and the plan's treated cells |
 | `GET /api/v6/model-vs-actual` | — | each model version vs measured LST on the spatial, temporal and spatio-temporal CV sets |
 | `GET /api/v6/validation` | — | CV metrics + ablation, physics coefficients, monotone constraints, interval coverage, ALE, SHAP of the residual |
 | `GET /api/v6/heat-stress` | `season` | Gi* hotspot summary, exposure by region / LCZ, clusters |

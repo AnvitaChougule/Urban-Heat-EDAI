@@ -97,6 +97,56 @@ def v6_heatmap_png(season: str, kind: str, refresh: bool = False):
     return Response(content=data, media_type="image/png", headers={"Cache-Control": "max-age=3600"})
 
 
+def _report():
+    """Build the report with whatever AI analysis / news is already in memory (never triggers a slow LLM call)."""
+    from app.v6 import report
+    llm, news, status = None, None, None
+    try:
+        from app import main as _main
+        from app.news_extractor import NewsExtractor
+        llm = (_main._AGENTIC_CACHE or {}).get("value")
+        news = NewsExtractor._cached_events
+        status = NewsExtractor.last_status
+    except Exception:
+        pass
+    return report.build(llm=llm, news=news, news_status=status)
+
+
+@router.get("/report")
+def v6_report():
+    from app.v6 import report
+    rep = _guard(_report)
+    return {**rep, "markdown": report.to_markdown(rep), "exports": report.export_catalogue()}
+
+
+@router.get("/report.html")
+def v6_report_html(download: bool = False):
+    from fastapi.responses import HTMLResponse
+    from app.v6 import report
+    rep = _guard(_report)
+    body = report.to_html(rep, report.images_for(rep))
+    headers = {"Content-Disposition": 'attachment; filename="pune_heat_assessment_2025.html"'} if download else {}
+    return HTMLResponse(body, headers=headers)
+
+
+@router.get("/report.md")
+def v6_report_md():
+    from fastapi.responses import Response
+    from app.v6 import report
+    md = report.to_markdown(_guard(_report))
+    return Response(md, media_type="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="pune_heat_assessment_2025.md"'})
+
+
+@router.get("/export/tables.zip")
+def v6_export_tables():
+    from fastapi.responses import Response
+    from app.v6 import report
+    data = _guard(report.tables_zip)
+    return Response(data, media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="pune_heat_data_2025.zip"'})
+
+
 @router.get("/model-vs-actual")
 def v6_model_vs_actual():
     from app.v6 import holdout

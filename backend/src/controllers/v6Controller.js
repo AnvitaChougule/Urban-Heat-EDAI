@@ -34,6 +34,21 @@ exports.getHoldout2025 = proxyGet('/v6/holdout-2025');
 exports.getHoldout2025Map = proxyGet('/v6/holdout-2025/map');
 exports.getModelVsActual = proxyGet('/v6/model-vs-actual');
 exports.getHeatmapInfo = proxyGet('/v6/heatmap/info');
+exports.getReport = proxyGet('/v6/report');
+
+// Pass a file (HTML report, Markdown, ZIP) through unchanged, keeping its type and download filename.
+const proxyFile = (path) => async (req, res) => {
+  try {
+    const r = await client.get(path, { responseType: 'arraybuffer', params: req.query, timeout: 300000 });
+    ['content-type', 'content-disposition'].forEach((h) => { if (r.headers[h]) res.set(h, r.headers[h]); });
+    res.send(Buffer.from(r.data));
+  } catch (err) {
+    forward(res, err);
+  }
+};
+exports.getReportHtml = proxyFile('/v6/report.html');
+exports.getReportMd = proxyFile('/v6/report.md');
+exports.getTablesZip = proxyFile('/v6/export/tables.zip');
 
 // v6 raster heatmap PNG (rendered once by the ML service, then cached there)
 exports.getHeatmapImage = async (req, res) => {
