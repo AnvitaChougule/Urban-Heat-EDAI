@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet';
 import { ShieldCheck, Map as MapIcon } from 'lucide-react';
 import { v6API } from '../services/api';
 import { Card, Loading, ErrorBox, Pill, Table, fmt, fmtInt, errMsg } from './V6Common';
@@ -24,7 +23,7 @@ export default function V6Holdout2025Panel({ showMap = true }) {
 
   useEffect(() => {
     v6API.getHoldout2025().then((r) => setH(r.data)).catch((e) => setErr(errMsg(e)));
-    if (showMap) v6API.getHoldout2025Map(12000).then((r) => setMp(r.data)).catch(() => setMp({ available: false }));
+    if (showMap) v6API.getHoldout2025Map(5000).then((r) => setMp(r.data)).catch(() => setMp({ available: false }));
   }, [showMap]);
 
   if (err) return <ErrorBox message={`v6 2025 results: ${err}`} />;
@@ -90,31 +89,13 @@ export default function V6Holdout2025Panel({ showMap = true }) {
 
         {showMap && (
           <div>
-            <h4 className="text-xs font-semibold text-white mb-2 flex items-center gap-1.5"><MapIcon className="w-3.5 h-3.5 text-orange-400" />Prediction error per cell (2025 mean, v6 − measured)</h4>
-            <div className="relative h-[380px] rounded-lg overflow-hidden border border-slate-800">
-              {!mp ? <Loading /> : !mp.available ? <p className="p-4 text-xs text-slate-400">Map unavailable.</p> : (
-                <MapContainer center={[18.5204, 73.8567]} zoom={10} scrollWheelZoom preferCanvas className="w-full h-full">
-                  <TileLayer attribution='&copy; CARTO' url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png" />
-                  {mp.points.map((p, i) => (
-                    <CircleMarker key={i} center={[p.lat, p.lon]} radius={2.2} pathOptions={{ fillColor: errColor(p.err), fillOpacity: 0.85, weight: 0 }}>
-                      <Popup>
-                        <div className="text-xs space-y-0.5">
-                          <div className="font-bold">R{p.region} · error {fmt(p.err, 2, true)}°C</div>
-                          <div>v6 {fmt(p.pred, 1)}°C · measured {fmt(p.obs, 1)}°C ({p.dates} dates)</div>
-                        </div>
-                      </Popup>
-                    </CircleMarker>
-                  ))}
-                </MapContainer>
-              )}
-              <div className="absolute bottom-2 right-2 z-[400] bg-slate-950/90 border border-slate-700 rounded p-1.5 text-[9px] text-slate-300 space-y-0.5">
-                {[['≤ −2 (too cool)', -2], ['−1', -1], ['±0.25', 0], ['+1', 1.5], ['≥ +2 (too warm)', 2]].map(([l, v]) => (
-                  <div key={l} className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: errColor(v) }} />{l}</div>
-                ))}
-              </div>
+            <h4 className="text-xs font-semibold text-white mb-2 flex items-center gap-1.5"><MapIcon className="w-3.5 h-3.5 text-orange-400" />Prediction error per 100 m cell (2025, v6 − measured, municipal area)</h4>
+            <div className="rounded-lg overflow-hidden border border-slate-800 bg-white">
+              <img src={v6API.heatmapImageUrl('All', 'error')} alt="v6 prediction error heatmap, 2025" className="w-full" />
             </div>
             {mp?.error_percentiles && (
-              <p className="text-[10px] text-slate-400 mt-1">Cell errors: P10 {fmt(mp.error_percentiles.P10, 2)} · median {fmt(mp.error_percentiles.P50, 2)} · P90 {fmt(mp.error_percentiles.P90, 2)}°C</p>
+              <p className="text-[10px] text-slate-400 mt-1">Cell errors: P10 {fmt(mp.error_percentiles.P10, 2)} · median {fmt(mp.error_percentiles.P50, 2)} · P90 {fmt(mp.error_percentiles.P90, 2)}°C.
+                Per-season maps: <a href="/map" className="underline text-slate-300">Interactive Heat Map</a>.</p>
             )}
           </div>
         )}

@@ -6,6 +6,11 @@
 
 ---
 
+> **MySQL is optional.** By default the backend uses its in-memory store (`USE_MYSQL` unset or `false`): the preset
+> `admin` / `researcher` logins work, and registered users and prediction-run history last until the backend
+> restarts. Everything else in the app (data, models, maps, simulator) is file-based and does not use the database.
+> To persist users and runs, follow the steps below and set `USE_MYSQL=true` in `backend/.env`.
+
 ## 1. Architectural Strategy
 
 The database architecture is designed with strict separation of relational metadata from high-volume geospatial analytics:

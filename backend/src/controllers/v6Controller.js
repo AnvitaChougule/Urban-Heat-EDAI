@@ -33,6 +33,21 @@ exports.getHeatIndex = proxyGet('/v6/heat-index');
 exports.getHoldout2025 = proxyGet('/v6/holdout-2025');
 exports.getHoldout2025Map = proxyGet('/v6/holdout-2025/map');
 exports.getModelVsActual = proxyGet('/v6/model-vs-actual');
+exports.getHeatmapInfo = proxyGet('/v6/heatmap/info');
+
+// v6 raster heatmap PNG (rendered once by the ML service, then cached there)
+exports.getHeatmapImage = async (req, res) => {
+  try {
+    const { season, kind } = req.params;
+    const r = await client.get(`/v6/heatmap/${encodeURIComponent(season)}/${encodeURIComponent(kind)}.png`,
+      { responseType: 'arraybuffer', params: req.query, timeout: 180000 });
+    res.set('Content-Type', 'image/png');
+    res.set('Cache-Control', 'max-age=3600');
+    res.send(Buffer.from(r.data));
+  } catch (err) {
+    forward(res, err);
+  }
+};
 exports.getTrends = proxyGet('/v6/trends');
 exports.getSeasonalZones = proxyGet('/v6/seasonal-zones');
 exports.getSimulatorOptions = proxyGet('/v6/simulator/options');

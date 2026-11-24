@@ -1,5 +1,56 @@
 # Machine Learning & Biophysical Methodology
 
+> **Current model: EDAI v6 (section 0).** Sections 1–5 describe the earlier CatBoost pipeline, which the app keeps
+> for comparison only (Prediction Engine "legacy", SHAP pages).
+
+## 0. EDAI v6 physics-informed model (current)
+
+**Prediction.** For a cell on a Landsat date:
+
+$$\text{LST} = \underbrace{L_d}_{\text{date level}} + \underbrace{\left(T_{s,\text{phys}} - \overline{T_{s,\text{phys}}}^{\,d}\right)}_{\text{energy-balance anomaly}} + \underbrace{\Delta T_s}_{\text{monotone XGBoost residual}}$$
+
+- $T_{s,\text{phys}} = T_a + \dfrac{(1-EF)\,R_n^*}{4\varepsilon\sigma T_a^3 + \rho c_p / r_a}$, with
+  $R_n^* = (1-\alpha)S_\downarrow + \varepsilon L_\downarrow - \varepsilon\sigma T_a^4$,
+  $EF = e_{tree}\,f_{tree} + e_{grass}\,f_{grass} + e_{water}\,f_{water}$,
+  $r_a = a\,(1 + b\,(H/W + \lambda_f)) / u$ (ERA5-Land weather at the overpass hour).
+- Fitted on within-date differences: $e_{tree} \approx 1.0$, $e_{grass} \approx 0$, $e_{water} \approx 1.0$,
+  $a = 20.5$, $b \approx 0$ (several coefficients sit at their bounds — see Model Validation).
+- $L_d$: the measured city mean when Landsat saw the date; for unseen dates (e.g. the 2025 hold-out) a ridge model on
+  that date's ERA5 weather (`date_level_model.pkl`).
+- The residual model (47 features: weather, surface indices, land-cover fractions and their 300 / 600 m
+  neighbourhoods, morphology, terrain, physics terms) is an XGBoost regressor with **monotone constraints**: more
+  tree / grass / water cover, NDVI, MNDWI, wind or evaporative fraction can only lower LST; more absorbed sunlight,
+  air temperature, built / impervious / road / building fraction can only raise it.
+- Uncertainty: q10 / q90 quantile models, scaled by a conformal factor (1.18) from spatial CV.
+
+**Validation** (`data/v6/model/cv_metrics.csv`, `cv_predictions.parquet`):
+
+| Test | What is held out | Main model |
+|---|---|---|
+| Temporal | all of 2025 (trained 2020–2024) | MAE 1.22 °C, RMSE 1.54 °C, R² 0.926, bias −0.05 °C; P90 45.3 vs 45.7 °C measured |
+| Spatio-temporal | 2025 and the cell's 2 km block | MAE 1.36 °C, R² 0.907 |
+| Spatial block CV | 2 km × 2 km blocks, 5-fold GroupKFold (2020–2024) | within-date pattern R² 0.83, RMSE 1.29 °C |
+| Ablation (spatial pattern R²) | — | physics only 0.20 · constrained XGBoost 0.833 · physics + residual 0.832 · free v5-style XGBoost 0.852 |
+
+The free XGBoost is slightly better on unseen blocks but worse on the unseen year (R² 0.903 vs 0.926) and has no
+physical guarantees; the constrained model is used because the cooling simulator relies on correct signs.
+
+**Drivers** (`drivers_by_*.csv`): per cell, exact TreeSHAP of the residual plus the energy-balance terms evaluated
+with each input set to the reference cells' value (tree-covered LCZ A/B), summed into groups; 90 % ranges from a
+block bootstrap. ALE and grouped permutation importance (spatial CV) are given as robustness checks.
+
+**Cooling simulator.** An intervention edits a cell's land-cover fractions (keeping their sum), albedo / emissivity
+and morphology; surface indices follow land cover through fitted relations (`scenario_config.json`); 300 / 600 m
+neighbourhood features and distance to parks / water are recomputed so neighbours cool too. Edited albedo and
+emissivity reach the energy balance only (the residual sees measured values, so roof estimates are conservative).
+ΔLST = edited − baseline prediction on each season date; 80 % range from the five CV fold models; edits outside the
+0.5–99.5 % training range are flagged.
+
+**Limits.** LST at ~10:30, not air temperature or felt heat (UTCI is not modelled); a year whose weather is unknown
+cannot be forecast; scenario effects are model estimates not yet cross-checked with InVEST or SOLWEIG.
+
+---
+
 **Platform**: Pune Urban Heat Prediction, Analysis & Mitigation Platform  
 **Target City**: Pune, Maharashtra, India  
 **Target**: Land Surface Temperature (LST, °C)  
@@ -84,7 +135,9 @@ $$T_{s,\text{phys}} = T_{a,\text{C}} + \frac{\text{absorbed\_sw} + \text{net\_lw
 
 ---
 
-## 4. Vectorized 2025 Trend Extrapolation
+## 4. Vectorized 2025 Trend Extrapolation (legacy)
+
+> **Known limitation.** The extrapolation starts from each 2024 Landsat date with that date's weather (2024 included a hot 2 May; 2025's Pre-Monsoon dates were all in March) and adds per-cell trends, so it describes "2025 with 2024's weather". On 2025 its P90 comes out ~50.5 °C vs 45.7 °C measured. Quick runs now sample whole cells, not random rows (a row sample produced unstable per-cell slopes).
 
 Features are forecast from historical observations (2020–2024) with 2024 as the anchor year:
 1. For each feature in the 30 dynamic variables, compute cell-season ordinary least squares drift slope:

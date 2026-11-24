@@ -300,3 +300,56 @@ Base URLs:
 - **Method**: `GET`
 - **Endpoint**: `/api/reports/:id/download`
 - **Response**: File attachment `pune_heat_report_<id>.md` (Content-Type: `text/markdown`)
+
+---
+
+## 7. EDAI v6 Endpoints
+
+All are served by the ML service under `/v6/...` and proxied by the backend under `/api/v6/...`
+(same path, same query parameters). Responses are JSON unless noted. When an input file is missing the response is
+`{"available": false, "error": ...}` rather than an error status.
+
+| Method & path | Parameters | Returns |
+|---|---|---|
+| `GET /api/v6/status` | — | data / model paths found, file inventory, simulator state |
+| `GET /api/v6/holdout-2025` | — | 2025 out-of-sample v6 results: metrics, predicted vs measured percentiles, by season, by region, by date |
+| `GET /api/v6/holdout-2025/map` | `max_points`, `season`, `region` | per-cell 2025 means `{lat, lon, pred, obs, err, region, dates}` (municipal area) |
+| `GET /api/v6/heatmap/info` | — | per-season colour scale, means, P90, cell MAE / bias / R² |
+| `GET /api/v6/heatmap/{season}/{kind}.png` | `season` ∈ Pre-Monsoon, Post-Monsoon, Winter, All; `kind` ∈ predicted, observed, error, comparison; `refresh=true` re-renders | **PNG** raster heatmap on the 100 m grid |
+| `GET /api/v6/model-vs-actual` | — | each model version vs measured LST on the spatial, temporal and spatio-temporal CV sets |
+| `GET /api/v6/validation` | — | CV metrics + ablation, physics coefficients, monotone constraints, interval coverage, ALE, SHAP of the residual |
+| `GET /api/v6/heat-stress` | `season` | Gi* hotspot summary, exposure by region / LCZ, clusters |
+| `GET /api/v6/hotspot-cells` | `season`, `max_points`, `include_cold` | hotspot / coldspot class per cell |
+| `GET /api/v6/heat-index` | `year` | NOAA heat index per Landsat date and per season |
+| `GET /api/v6/drivers` | — | grouped driver contributions (°C vs green reference) by region, season, region × season; permutation importance |
+| `GET /api/v6/trends` | `year` (optional upper bound) | Theil–Sen + least-squares slopes, year jumps, persistent hot / cool regions |
+| `GET /api/v6/seasonal-zones` | `year` | hottest / coldest region per season vs previous year, with history |
+| `GET /api/v6/scenarios` | — | blanket scenarios (each option on every suitable cell) |
+| `GET /api/v6/plan` | — | optimised plan: cost-vs-cooling curve, chosen budget, plan by region, effect on hotspots |
+| `GET /api/v6/plan/placement` | `max_points`, `option`, `region` | intervention placed in each treated cell + single-option estimates |
+| `GET /api/v6/simulator/options` | — | options, default parameters, costs, what each idea can / cannot simulate |
+| `GET /api/v6/simulator/status` | — | whether the simulator data is loaded |
+| `POST /api/v6/simulator/run` | JSON body below | summary, by region, ΔLST histogram, map cells |
+
+**Cooling simulator request** (first call after start-up may wait ~1 min while the model loads):
+```json
+{
+  "options": ["street_trees", "cool_roofs"],
+  "overrides": {"cool_roofs": {"albedo_cool": 0.65}},
+  "region": "All",
+  "priority": "people",
+  "coverage_pct": 30,
+  "mode": "joint",
+  "max_dates": 3
+}
+```
+`options`: street_trees, cool_roofs, green_roofs, parks, water_restore, cool_pavements, ventilation (experimental —
+currently predicts slight warming). `priority`: people | hottest | all. `mode`: joint (neighbour spill-over) | own.
+`max_dates`: 3 for a fast run, `null` for all season dates. Invalid input returns 422.
+
+### LLM reasoning and news (existing endpoints, behaviour updated)
+- `GET /api/recommendations/{run_id}` — cards from the rule-based engine; when an LLM key is set each card also
+  gets `llm_diagnosis`, `llm_key_findings`, `llm_priority`, `llm_recommendations`, `llm_model`. The LLM answer is
+  cached per prediction (first call 1–3 min on free models; `?refresh=true` to redo).
+- `POST /api/news/refresh` — Serper search + LLM extraction in parallel batches; returns `extraction_status`
+  (model, batches, failures) and `errors`. Without keys, or on failure, curated events are returned and reported.

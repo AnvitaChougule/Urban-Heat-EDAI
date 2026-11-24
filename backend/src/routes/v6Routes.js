@@ -14,6 +14,8 @@ router.get('/heat-index', v6.getHeatIndex);
 router.get('/holdout-2025', v6.getHoldout2025);
 router.get('/holdout-2025/map', v6.getHoldout2025Map);
 router.get('/model-vs-actual', v6.getModelVsActual);
+router.get('/heatmap/info', v6.getHeatmapInfo);
+router.get('/heatmap/:season/:kind.png', v6.getHeatmapImage);
 router.get('/trends', v6.getTrends);
 router.get('/seasonal-zones', v6.getSeasonalZones);
 router.get('/simulator/options', v6.getSimulatorOptions);

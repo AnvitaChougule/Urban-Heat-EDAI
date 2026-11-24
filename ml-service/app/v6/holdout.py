@@ -146,17 +146,30 @@ def summary_2025() -> Dict[str, Any]:
 _XY: Dict[str, Any] = {}
 
 
-def map_2025(max_points: int = 15000, value: str = "error") -> Dict[str, Any]:
-    """Per-cell 2025 means (predicted, measured, error) for a map."""
+def map_2025(max_points: int = 15000, value: str = "error", season: Optional[str] = None,
+             region: Optional[str] = None) -> Dict[str, Any]:
+    """Per-cell 2025 means (predicted, measured, error) for a map, optionally for one season / region."""
     d = _abs_frame("temporal")
     if d is None:
         return {"available": False, "error": "cv_predictions.parquet not found"}
+    if season and season != "All":
+        d = d[d["season"] == season]
+    if region and region not in ("All", "ALL"):
+        d = d[d["region_id"] == int(str(region).lstrip("Rr"))]
+    if d.empty:
+        return {"available": True, "cells": 0, "points": [], "error_percentiles": {}}
     if "xy" not in _XY:
         p = paths.find("pune_static.parquet")
         _XY["xy"] = pd.read_parquet(p, columns=["cell_id", "lat", "lon"]).drop_duplicates("cell_id").set_index("cell_id") if p else None
     xy = _XY["xy"]
     c = d.groupby("cell_id").agg(pred=("pred", "mean"), obs=("LST", "mean"), region=("region_id", "first"), n=("LST", "size"))
     c["err"] = c["pred"] - c["obs"]
+    try:   # municipal area only (cells inside the 2017 ward boundary), same as the raster heatmaps
+        from app.v6 import heatmaps
+        inside = heatmaps._grid()["cells"]["inside"]
+        c = c[inside.reindex(c.index).fillna(False).to_numpy(bool)]
+    except Exception:
+        pass
     if xy is not None:
         c = c.join(xy, how="inner")
     if len(c) > max_points:

@@ -91,3 +91,6 @@ outputs/point_level/
 
 # local tool config (machine-specific paths)
 .claude/
+
+# generated v6 raster heatmaps (rendered on demand by the ML service)
+outputs/heatmaps_v6/

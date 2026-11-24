@@ -7,6 +7,11 @@
 
 ---
 
+> **Update (v6, November 2026).** The app's main engine is now the EDAI v6 physics-informed model; the CatBoost
+> pipeline described in much of this guide is kept as a legacy comparison. Data lives in `data/v6/` and is fetched
+> with `python scripts/fetch_data.py`; MySQL is optional. See the README (setup, v6 pages),
+> `docs/ML_METHODOLOGY.md` §0 (model) and `docs/API_DOCUMENTATION.md` §7 (v6 endpoints).
+
 ## 1. Project Introduction
 Urban Heat Islands (UHIs) present an escalating public health, ecological, and economic challenge in rapidly expanding metropolitan regions such as Pune, India. Dense urban morphology, extensive non-porous impervious cover, high thermal mass building materials, and the systemic depletion of vegetative canopy significantly elevate surface temperatures relative to rural peripheries.
 
@@ -52,7 +57,7 @@ flowchart TD
         FastAPIService --> Recommendations["Targeted Mitigation Engine"]
     end
     
-    DataLoader --> ParquetData[("data/pune_dataset.parquet\n3.58M rows, 91 columns")]
+    DataLoader --> ParquetData[("data/v6/dataset/pune_dataset.parquet\n3.58M rows, 91 columns")]
     CatBoostModel --> ModelBinary[("data/cb_res_mean.cbm\n508 Trees, 68 Features")]
     GeoSpatial --> GeoJSON[("data/pune-admin-wards_2017.geojson\n15 PMC Municipal Wards")]
     PhysicsModel --> ModelSummary[("data/pune_v6_model_summary.json\nPhysics Params & Benchmark")]
@@ -214,7 +219,7 @@ Pune_Urban_Heat_WebApp/
 ---
 
 ## 7. Description of Important Files
-- `data/pune_dataset.parquet`: Historical dataset containing 3,584,448 rows (597,408 rows/year across 2020–2025) and 91 variables derived from Sentinel-2, Landsat, ERA5 reanalysis, and WorldCover.
+- `data/v6/dataset/pune_dataset.parquet`: Historical dataset containing 3,584,448 rows (597,408 rows/year across 2020–2025) and 91 variables derived from Sentinel-2, Landsat, ERA5 reanalysis, and WorldCover.
 - `data/cb_res_mean.cbm`: CatBoost binary model trained on GPU (508 symmetric decision trees, depth 7, RMSE loss) predicting residual temperature deviations ($\Delta T_s$).
 - `data/pune_v6_model_summary.json`: Metadata catalog specifying exact feature order, categorical column definitions, learned physics constants, and model accuracy benchmarks.
 - `data/pune-admin-wards_2017.geojson`: PMC boundary polygons for the 15 official municipal wards of Pune.
@@ -539,8 +544,8 @@ ML_SERVICE_URL=http://localhost:8000
 HOST=127.0.0.1
 PORT=8000
 DEBUG=false
-DATASET_PATH=../data/pune_dataset.parquet
-MODEL_PATH=../data/cb_res_mean.cbm
+# DATASET_PATH=../data/v6/dataset/pune_dataset.parquet   (found automatically)
+# MODEL_PATH=../data/cb_res_mean.cbm   (found automatically)
 MODEL_SUMMARY_PATH=../data/pune_v6_model_summary.json
 BOUNDARY_PATH=../data/pune-admin-wards_2017.geojson
 ANCHOR_YEAR=2024

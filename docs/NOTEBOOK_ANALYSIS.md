@@ -192,3 +192,22 @@ $$\text{LST}_{2025,\text{pred}} = T_{s,\text{phys}} + \Delta T_s$$
 | Cell 24 | `ml-service/app/report_generator.py` | Structured markdown and CSV report export. |
 | Gradio UI (Cell 26) | `frontend/` (React + Tailwind + Leaflet) | Modern responsive single-page web application with interactive controls. |
 | Notebook Global State | `backend/` (Node.js + MySQL) | User authentication, run persistence, job status tracking, API routing. |
+
+---
+
+## v6 analysis notebook → app modules
+
+The v6 notebook (`EDAI v6 — Unified Urban Heat Analyzer`) and the *EDAI v6 Implementation Plan* were ported as follows.
+
+| Notebook section | App module | Page |
+|---|---|---|
+| 1a v6 data finder | `ml-service/app/v6/paths.py` | — |
+| 1c-v6 physics-informed model (energy balance, monotone XGBoost, quantiles, folds) | `app/v6/model.py` | Model Validation |
+| 1e evidence: heat stress & exposure, drivers, scenarios, optimal plan | `app/v6/evidence.py` | Hotspots, Heat Drivers, Optimal Plan |
+| 1f cooling simulator | `app/v6/simulator.py` | Cooling Simulator |
+| 1b seasonal hot / cold zones, 1d multi-year trends (Theil–Sen, jump flags) | `app/v6/trends.py` | Trends & Seasonal Zones |
+| 2025 out-of-sample results (`cv_predictions.parquet`) | `app/v6/holdout.py` | Dashboard, Prediction Engine, Model Validation |
+| Raster LST figures (100 m, ward outline) | `app/v6/heatmaps.py` | Interactive Heat Map |
+| 2–3 news + analysis prompts (OpenRouter with fallback) | `app/news_extractor.py`, `app/llm_client.py`, `app/langgraph_workflow.py` | Cooling Strategies |
+
+Not ported: UTCI / air-temperature downscaling (needs CPCB stations), InVEST and SOLWEIG cross-checks, the Gradio UI.

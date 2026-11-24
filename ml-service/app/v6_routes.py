@@ -77,9 +77,24 @@ def v6_holdout_2025():
 
 
 @router.get("/holdout-2025/map")
-def v6_holdout_2025_map(max_points: int = Query(15000, ge=100, le=80000)):
+def v6_holdout_2025_map(max_points: int = Query(15000, ge=100, le=80000), season: Optional[str] = Query(None),
+                        region: Optional[str] = Query(None)):
     from app.v6 import holdout
-    return _guard(holdout.map_2025, max_points)
+    return _guard(holdout.map_2025, max_points, "error", season, region)
+
+
+@router.get("/heatmap/info")
+def v6_heatmap_info():
+    from app.v6 import heatmaps
+    return _guard(heatmaps.info)
+
+
+@router.get("/heatmap/{season}/{kind}.png")
+def v6_heatmap_png(season: str, kind: str, refresh: bool = False):
+    from fastapi.responses import Response
+    from app.v6 import heatmaps
+    data = _guard(heatmaps.render, season, kind, refresh)
+    return Response(content=data, media_type="image/png", headers={"Cache-Control": "max-age=3600"})
 
 
 @router.get("/model-vs-actual")

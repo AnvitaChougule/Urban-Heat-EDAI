@@ -74,3 +74,28 @@ Tested against live Node.js Express server (`:5000`) communicating with Python F
   - `dist/assets/index-DmyRvXd6.css` (25.33 kB)
   - `dist/assets/index-Cm1nJPq_.js` (880.54 kB)
 - **Status**: **PASS (Built in 9.61s with zero errors)**
+
+---
+
+## 3. EDAI v6 Self-Test (2026-11-25)
+
+Run against the three running services (ML 8000, backend 5000, frontend 3000) after the v6 integration and the
+move to `data/v6/`. Result: **59 / 59 checks passed**.
+
+| Area | Checks |
+|---|---|
+| Services | ML health (model + dataset loaded), backend health, frontend index |
+| Auth | register, login, `/me`, wrong password rejected (401) |
+| Legacy pipeline | dashboard, dataset metadata / years / regions / records, environment overview / correlation / features, SHAP global / local, heatmap data / metrics / 3 images, predictions list, a full 3 % prediction run (status → summary → map data → recommendations), report view + download, news |
+| v6 evidence | status, heat stress (4 seasons), hotspot cells, heat index, drivers, trends, seasonal zones (2021, 2025), scenarios, plan, plan placement, 2025 hold-out (predicted P90 within 1 °C of measured), hold-out map, model vs actual, validation |
+| Cooling simulator | options, status, each of 6 options on R4 at 30 % coverage (8–15 s each), trees + roofs on all dates (24 s), empty request rejected (422) |
+| v6 heatmaps | info, PNG per season / kind (≈0.5–2 s first render, cached), invalid season rejected (400) |
+
+Findings recorded during testing:
+- Legacy CatBoost "2025 forecast" over-states P90 by ~5 °C (replays 2024 weather) — labelled legacy; 2025 numbers
+  now come from the v6 model.
+- The ventilation-corridor scenario predicts slight warming (+0.28 °C on R4) — marked experimental, not a cooling measure.
+- OpenRouter's free tier allows 50 free-model requests per day; when exhausted the app falls back to the rule-based
+  engine and curated news (reported in the API response).
+- `inspect_files.py` (Suite A) was a one-off script and has been removed; `scripts/fetch_data.py --check` now
+  verifies every data file against `data/v6/MANIFEST.json`.

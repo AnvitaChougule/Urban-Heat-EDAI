@@ -1,35 +1,35 @@
 # Pune Urban Heat Prediction, Analysis & Mitigation Web Application
 
-A full-stack climate intelligence platform for Land Surface Temperature (LST) prediction, geographical visualization, model explainability (TreeSHAP), environmental analysis, and urban heat mitigation policy recommendations for **Pune, Maharashtra, India**.
+A full-stack climate intelligence platform for Pune, Maharashtra: 100 m land-surface temperature (LST) maps, heat
+hotspots and exposure, quantified heat drivers, a physics-informed ML model, a live cooling simulator and a
+budget-constrained cooling plan, with LLM reasoning and live news on top.
 
-Converts the research methodology from the EDAI Pune Urban Heat workflow into a production-grade, integrated web application:
-$$\text{Final Predicted LST} = \text{Physics-Based Energy Balance } (T_{s,\text{phys}}) + \text{CatBoost-Predicted Residual } (\Delta T_s)$$
+The core is the **EDAI v6 physics-informed model**:
+$$\text{LST} = \text{date level} + \underbrace{(T_{s,\text{phys}} - \overline{T_{s,\text{phys}}})}_{\text{energy balance}} + \underbrace{\Delta T_s}_{\text{monotone XGBoost residual}}$$
 
 ---
 
 ## 🚀 Key Features
 
-- **Two-Stage Physics-ML Residual Prediction**:
-  - Linearized surface energy balance ($T_{s,\text{phys}}$) incorporating Stefan-Boltzmann radiation, aerodynamic resistance ($r_a$), and evaporative latent cooling ($f_{\text{evap}}$).
-  - Pre-trained CatBoost model (`cb_res_mean.cbm`, 508 trees, 68 features) predicting empirical microclimatic residual corrections ($\Delta T_s$), achieving $R^2 = 0.8903$ and $\text{MAE} = 1.48^\circ\text{C}$ (vs $R^2 = 0.5428$ for physics-only).
-- **2025 Trend-Based Feature Forecasting**:
-  - Vectorized per-cell Ordinary Least Squares (OLS) drift trends across 30 dynamic features extrapolated from the 2024 anchor year without future target leakage.
-- **Interactive Pune Heat Map (Leaflet)**:
-  - Vector point heat layers colored by temperature scale ($<28^\circ\text{C}$ to $>42^\circ\text{C}$).
-  - Vector overlay of all **15 Pune Municipal Corporation (PMC) administrative wards**.
-  - Interactive click popups displaying coordinates, predicted LST, physics baseline, residual, and biophysical indices (`NDVI`, `NDBI`, `albedo`).
-- **Exact TreeSHAP Explainability**:
-  - Global feature importance rankings isolating heating drivers vs cooling buffers.
-  - Interactive local coordinate waterfall breakdown with verified mathematical additivity ($\text{MAE} < 10^{-6} \ ^\circ\text{C}$).
-- **Environmental & Morphological Correlation**:
-  - Pearson correlations with LST and decile response curves across urban features (`NDVI`, `NDBI`, `albedo`, `impervious_frac`, `canyon_hw`, `wind_speed`).
-- **Targeted Urban Cooling Interventions**:
-  - Actionable planning strategies (Cool Roofs, Tree Canopy Expansion, Permeable Pavements, Ventilation Corridors, Blue Infrastructure) with expected impact directions and practical constraints aligned with the PMC Climate Action Plan.
-- **Executive Dashboard & Export Center**:
-  - Recharts visualizations of historical trajectories (2020–2025), thermal hotspots, and downloadable Markdown and CSV reports.
-- **Enterprise Authentication & Database**:
-  - JWT token security with salted bcrypt password hashing.
-  - MySQL 8.0+ persistence with automatic resilient in-memory fallback.
+- **Physics-informed v6 model** — fitted surface energy balance plus a monotone-constrained XGBoost residual
+  (more trees, water or wind can never predict warmer). **2025 out-of-sample** (trained 2020–2024): MAE 1.22 °C,
+  R² 0.926, P90 45.3 °C vs 45.7 °C measured; strict test with unseen 2 km blocks R² 0.907.
+- **Heat Map** — exact 100 m raster heatmaps per season (predicted, measured, error), interactive cell map clipped
+  to the 15 PMC wards.
+- **Hotspots & Exposure** — Getis-Ord Gi* persistent hotspots, residents exposed by region and climate zone,
+  hotspot clusters, NOAA heat index per Landsat date.
+- **Heat Drivers (°C)** — grouped contributions (vegetation, land cover, surface radiation, water, morphology…)
+  versus tree-covered reference cells, with 90 % ranges.
+- **Cooling Simulator** — edit land cover, roofs, pavements or building form on chosen cells and re-run the model:
+  ΔLST map with 80 % range, extrapolation flags, neighbour spill-over, placeholder costs.
+- **Optimal Plan** — cost vs cooling curve, per-cell placement map, plan by region, effect on hotspots.
+- **Trends & Seasonal Zones** — Theil–Sen trends 2020–2025, year-jump flags, hottest / coldest regions per season.
+- **Model Validation** — temporal and spatial-block CV, ablation, interval coverage, ALE, model vs actual.
+- **LLM reasoning & live news** — OpenRouter (free models, with fallback) or Groq; Serper news search. Optional:
+  without keys the app uses a rule-based engine and curated events.
+- **Legacy CatBoost pipeline** — kept for comparison (Prediction Engine, SHAP pages). Its "2025 forecast" replays
+  2024's weather and over-states the hottest 10 % by ~5 °C, so 2025 numbers come from v6.
+- **Authentication** — JWT + bcrypt. Runs on a built-in in-memory store; **MySQL is optional**.
 
 ---
 
@@ -38,9 +38,9 @@ $$\text{Final Predicted LST} = \text{Physics-Based Energy Balance } (T_{s,\text{
 | Layer | Technologies |
 |---|---|
 | **Frontend** | React 18, Vite 5, Tailwind CSS, React Router, React Leaflet, Recharts, Lucide Icons |
-| **Backend** | Node.js 22, Express.js, JWT, bcryptjs, mysql2, Axios |
-| **ML Service** | Python 3.12, FastAPI, CatBoost, PyArrow, Pandas, NumPy, GeoPandas, Shapely |
-| **Database** | MySQL 8.0+ (relational metadata, runs, summaries) |
+| **Backend** | Node.js 22, Express.js, JWT, bcryptjs, Axios (mysql2 only if MySQL is enabled) |
+| **ML Service** | Python 3.12, FastAPI, XGBoost (v6), CatBoost (legacy), SciPy, PyArrow, Pandas, GeoPandas, Matplotlib |
+| **Storage** | Parquet / JSON files in `data/` (fetched with `scripts/fetch_data.py`); optional MySQL 8 |
 
 ---
 
@@ -80,7 +80,7 @@ Pune_Urban_Heat_WebApp/
 │   └── server.js
 │
 ├── frontend/                             # React + Vite + Tailwind SPA (:3000)
-│   ├── src/                              # 12 interactive pages & visual components
+│   ├── src/                              # 18 pages (6 v6 pages) & shared components
 │   └── vite.config.js
 │
 ├── docs/                                 # Comprehensive Documentation
@@ -103,7 +103,7 @@ Pune_Urban_Heat_WebApp/
 - Python 3.10+ (tested on Python 3.12)
 - Node.js 18+ (tested on Node v22.19)
 - npm 9+
-- MySQL 8.0+ *(Optional: The backend includes an automatic fallback store if MySQL is offline)*
+- MySQL 8.0+ is **not needed** (optional, see step 4)
 
 ---
 
@@ -124,12 +124,11 @@ news events and the rule-based recommendation engine.
 
 ---
 
-### 4. Setup Database (Optional if MySQL Installed)
-In MySQL CLI or Workbench:
-```sql
-SOURCE D:/edai/database/schema.sql;
-SOURCE D:/edai/database/seed.sql;
-```
+### 4. Database (optional — skip it)
+The backend runs on a built-in in-memory store: the preset logins below always work; accounts created with
+Register and prediction-run history last until the backend restarts. To persist them in MySQL instead, run
+`database/schema.sql` and `database/seed.sql`, copy `backend/.env.example` to `backend/.env` and set `USE_MYSQL=true`
+plus the `MYSQL_*` values (see `database/README.md`).
 
 ---
 
@@ -227,6 +226,7 @@ replays 2024's dates and weather and over-states the hottest 10 % by ~5 °C; it 
 
 | Page | What it shows | API |
 |---|---|---|
+| **Interactive Heat Map** | 100 m raster heatmaps per season (v6 predicted, measured, error) in the same style as the notebook figures, an interactive cell map, per-season accuracy | `GET /v6/heatmap/{season}/{kind}.png`, `/v6/heatmap/info`, `/v6/holdout-2025/map` |
 | **Hotspots & Exposure** | Getis-Ord Gi* persistent hot/cold spots map, people exposed by region / LCZ, hotspot clusters | `GET /v6/heat-stress`, `/v6/hotspot-cells` |
 | **Heat Drivers (°C)** | Grouped driver contributions vs tree-covered reference cells, by region and season, 90 % ranges; permutation importance | `GET /v6/drivers` |
 | **Trends & Seasonal Zones** | Theil–Sen + least-squares slopes, >2 °C year-jump flags, persistent hot/cool regions, hottest/coldest region per season | `GET /v6/trends`, `/v6/seasonal-zones` |

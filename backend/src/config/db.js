@@ -35,6 +35,13 @@ const inMemoryStore = {
 };
 
 async function initDB() {
+  // MySQL is optional. By default the app runs on the in-memory store (preset admin / researcher logins;
+  // registered users and run history last until the backend restarts). Set USE_MYSQL=true to persist in MySQL.
+  if ((process.env.USE_MYSQL || 'false').toLowerCase() !== 'true') {
+    console.log('[Database] Using the in-memory store (MySQL disabled; set USE_MYSQL=true in backend/.env to enable).');
+    isConnected = false;
+    return;
+  }
   const host = process.env.MYSQL_HOST || 'localhost';
   const port = parseInt(process.env.MYSQL_PORT || '3306', 10);
   const user = process.env.MYSQL_USER || 'root';

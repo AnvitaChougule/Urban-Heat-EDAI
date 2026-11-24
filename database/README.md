@@ -4,6 +4,11 @@ This guide documents the database architecture, schema setup, seed data executio
 
 ---
 
+> **MySQL is optional.** By default the backend uses its in-memory store (`USE_MYSQL` unset or `false`): the preset
+> `admin` / `researcher` logins work, and registered users and prediction-run history last until the backend
+> restarts. Everything else in the app (data, models, maps, simulator) is file-based and does not use the database.
+> To persist users and runs, follow the steps below and set `USE_MYSQL=true` in `backend/.env`.
+
 ## 1. Database Architecture & Design Rationale
 
 The database architecture is designed with strict separation of concerns:
@@ -67,6 +72,9 @@ SELECT region_id, mean_lst, mean_physics_lst, mean_catboost_residual FROM predic
 ---
 
 ## 4. Environment Configuration
+
+Set `USE_MYSQL=true` in `backend/.env` (without it the backend never connects to MySQL).
+
 
 Configure your credentials in `backend/.env`:
 ```env
