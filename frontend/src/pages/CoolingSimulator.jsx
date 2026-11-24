@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Navbar from '../components/Navbar';
-import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet';
+import CellMap from '../components/CellMap';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from 'recharts';
 import { FlaskConical, Play, Loader2, Thermometer, Users, Map as MapIcon, IndianRupee, AlertTriangle, ListChecks } from 'lucide-react';
 import { v6API } from '../services/api';
@@ -196,32 +196,26 @@ export default function CoolingSimulator() {
                   </div>
 
                   <Card title="Change in land-surface temperature (ΔLST)" icon={MapIcon}
-                    subtitle={`Treated and affected cells (up to ${fmtInt(result.map_cells.length)} shown). Strongest cooling ${fmt(s.strongest_cooling_C, 2)} °C.`}>
-                    <div className="relative h-[460px] rounded-lg overflow-hidden border border-slate-800">
-                      <MapContainer center={[18.5204, 73.8567]} zoom={11} scrollWheelZoom preferCanvas className="w-full h-full">
-                        <TileLayer attribution='&copy; CARTO' url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png" />
-                        {result.map_cells.map((c, i) => (
-                          <CircleMarker key={i} center={[c.lat, c.lon]} radius={3}
-                            pathOptions={{ fillColor: deltaColor(c.dLST), fillOpacity: 0.85, color: c.extrapolated ? '#f43f5e' : deltaColor(c.dLST), weight: c.extrapolated ? 1 : 0 }}>
-                            <Popup>
-                              <div className="text-xs space-y-1 min-w-[180px]">
-                                <div className="font-bold text-orange-400">ΔLST {fmt(c.dLST, 2, true)} °C</div>
-                                <div>LST {fmt(c.LST_before, 1)} → {fmt(c.LST_after, 1)} °C</div>
-                                <div>{c.treated ? `Treated: ${c.options.split('+').map((k) => optLabel[k] || k).join(' + ')}` : 'Neighbour (spill-over)'}</div>
-                                <div>Residents: {fmtInt(c.population)}</div>
-                                {c.extrapolated && <div className="text-rose-400">Outside training range</div>}
-                              </div>
-                            </Popup>
-                          </CircleMarker>
-                        ))}
-                      </MapContainer>
-                      <div className="absolute bottom-3 right-3 z-[400] bg-slate-950/90 border border-slate-700 rounded-lg p-2 text-[10px] text-slate-300 space-y-0.5">
-                        <div className="font-semibold mb-1">ΔLST (°C)</div>
-                        {DELTA_LEGEND.map(([l, v]) => (
-                          <div key={l} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ background: deltaColor(v) }} />{l}</div>
-                        ))}
-                      </div>
-                    </div>
+                    subtitle={`${fmtInt(result.map_cells.length)} treated or affected 100 m cells in the municipal area. Strongest cooling ${fmt(s.strongest_cooling_C, 2)} °C.`}>
+                    <CellMap height="460px"
+                      cells={result.map_cells.map((c) => ({ ...c, color: deltaColor(c.dLST) }))}
+                      renderPopup={(c) => (
+                        <div className="text-xs space-y-1 min-w-[180px]">
+                          <div className="font-bold text-orange-400">ΔLST {fmt(c.dLST, 2, true)} °C</div>
+                          <div>LST {fmt(c.LST_before, 1)} → {fmt(c.LST_after, 1)} °C</div>
+                          <div>{c.treated ? `Treated: ${c.options.split('+').map((k) => optLabel[k] || k).join(' + ')}` : 'Neighbour (spill-over)'}</div>
+                          <div>Residents: {fmtInt(c.population)}</div>
+                          {c.extrapolated && <div className="text-rose-400">Outside training range</div>}
+                        </div>
+                      )}
+                      legend={(
+                        <div className="space-y-0.5">
+                          <div className="font-semibold mb-1">ΔLST (°C)</div>
+                          {DELTA_LEGEND.map(([l, v]) => (
+                            <div key={l} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm border border-slate-300" style={{ background: deltaColor(v) }} />{l}</div>
+                          ))}
+                        </div>
+                      )} />
                   </Card>
 
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

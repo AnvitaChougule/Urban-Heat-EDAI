@@ -66,7 +66,7 @@ _SEASON_COL = {"Pre-Monsoon": "pre_monsoon", "Monsoon": "monsoon", "Post-Monsoon
                "All": "all"}
 
 
-def hotspot_cells(season: Optional[str] = None, max_points: int = 12000, include_cold: bool = True) -> Dict[str, Any]:
+def hotspot_cells(season: Optional[str] = None, max_points: int = 60000, include_cold: bool = True) -> Dict[str, Any]:
     """Cell-level hotspot classes for a map (from hotspot_cells_urban.parquet)."""
     hc = paths.table("hotspot_cells_urban.parquet")
     if hc is None:
@@ -80,9 +80,11 @@ def hotspot_cells(season: Optional[str] = None, max_points: int = 12000, include
         return {"available": False, "error": f"no class column for {season}"}
     d = hc[["cell_id", "lat", "lon", "region_id", "lcz", "population", ccol] + ([scol] if scol in hc else [])].copy()
     d = d.rename(columns={ccol: "cls", scol: "hot_share"})
+    from app.v6 import heatmaps
+    d = d[heatmaps.municipal(d["cell_id"].to_numpy())]          # municipal area, like every other map
     counts = {str(k): int(v) for k, v in d["cls"].value_counts().items()}
-    keep = d["cls"].astype(str).str.contains("hotspot") | (include_cold & d["cls"].astype(str).str.contains("coldspot"))
-    d = d[keep]
+    if not include_cold:     # include_cold=False: hotspot classes only; default: every classified urban cell
+        d = d[d["cls"].astype(str).str.contains("hotspot")]
     if len(d) > max_points:
         d = d.sample(max_points, random_state=0)
     pts = [{"lat": _r(r.lat, 5), "lon": _r(r.lon, 5), "cls": r.cls, "region": int(r.region_id),
@@ -365,6 +367,9 @@ def plan_placement(max_points: int = 15000, option: Optional[str] = None, region
         d = d[d["region_id"] == int(str(region).lstrip("Rr"))]
     xy = _cell_coords()
     pts = []
+    if len(d):
+        from app.v6 import heatmaps
+        d = d[heatmaps.municipal(d["cell_id"].to_numpy())]
     if xy is not None and len(d):
         d = d.join(xy, on="cell_id").dropna(subset=["lat", "lon"])
         if len(d) > max_points:

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet';
+import CellMap from './CellMap';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from 'recharts';
 import { MapPin, Users } from 'lucide-react';
 import { v6API } from '../services/api';
@@ -8,7 +8,7 @@ import { Card, Loading, ErrorBox, Pill, Table, REGIONS, deltaColor, fmt, fmtInt,
 // Colours per intervention placed by the optimiser (cell_options.parquet)
 export const PLACEMENT_COLORS = {
   'Street trees + Cool roofs': '#22c55e',
-  'Cool roofs': '#f8fafc',
+  'Cool roofs': '#a855f7',
   'Street trees': '#15803d',
   'Green roofs': '#a3e635',
   'Parks': '#0d9488',
@@ -27,7 +27,7 @@ export default function PlanPlacementMap() {
 
   useEffect(() => {
     setData(null);
-    v6API.getPlanPlacement({ option, region, max_points: 15000 })
+    v6API.getPlanPlacement({ option, region, max_points: 40000 })
       .then((r) => setData(r.data))
       .catch((e) => setErr(errMsg(e)));
   }, [option, region]);
@@ -64,35 +64,33 @@ export default function PlanPlacementMap() {
           {s.cells_warmed_gt_0_05C > 0 && <Pill color="amber">{s.cells_warmed_gt_0_05C} cells warmed</Pill>}
         </div>
       )}
-      <div className="relative h-[480px] rounded-lg overflow-hidden border border-slate-800">
-        {!data ? <Loading label="Loading placement…" /> : (
-          <MapContainer center={[18.5204, 73.8567]} zoom={11} scrollWheelZoom preferCanvas className="w-full h-full">
-            <TileLayer attribution='&copy; CARTO' url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png" />
-            {data.points.map((p, i) => {
-              const c = colorBy === 'dLST' ? deltaColor(p.dLST) : (PLACEMENT_COLORS[p.option] || '#e879f9');
-              return (
-                <CircleMarker key={i} center={[p.lat, p.lon]} radius={2.5} pathOptions={{ fillColor: c, fillOpacity: 0.85, weight: 0 }}>
-                  <Popup>
-                    <div className="text-xs space-y-1 min-w-[180px]">
-                      <div className="font-bold text-orange-400">{p.option}</div>
-                      <div>ΔLST {fmt(p.dLST, 2, true)} °C (80%: {fmt(p.lo80, 2)} to {fmt(p.hi80, 2)})</div>
-                      <div>Observed LST {fmt(p.LST, 1)} °C{p.hottest20pct ? ' · hottest 20 %' : ''}</div>
-                      <div>R{p.region} · {fmtInt(p.population)} residents</div>
-                    </div>
-                  </Popup>
-                </CircleMarker>
-              );
-            })}
-          </MapContainer>
-        )}
-        {data && colorBy === 'option' && (
-          <div className="absolute bottom-3 right-3 z-[400] bg-slate-950/90 border border-slate-700 rounded-lg p-2 text-[10px] text-slate-300 space-y-0.5">
-            {data.options.map((o) => (
-              <div key={o} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ background: PLACEMENT_COLORS[o] || '#e879f9' }} />{o}</div>
-            ))}
-          </div>
-        )}
-      </div>
+      {!data ? <Loading label="Loading placement…" /> : (
+        <CellMap height="480px"
+          cells={data.points.map((p) => ({ ...p, color: colorBy === 'dLST' ? deltaColor(p.dLST) : (PLACEMENT_COLORS[p.option] || '#e879f9') }))}
+          renderPopup={(p) => (
+            <div className="text-xs space-y-1 min-w-[180px]">
+              <div className="font-bold text-orange-400">{p.option}</div>
+              <div>ΔLST {fmt(p.dLST, 2, true)} °C (80%: {fmt(p.lo80, 2)} to {fmt(p.hi80, 2)})</div>
+              <div>Observed LST {fmt(p.LST, 1)} °C{p.hottest20pct ? ' · hottest 20 %' : ''}</div>
+              <div>R{p.region} · {fmtInt(p.population)} residents</div>
+            </div>
+          )}
+          legend={colorBy === 'option' ? (
+            <div className="space-y-0.5">
+              {data.options.map((o) => (
+                <div key={o} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm border border-slate-300" style={{ background: PLACEMENT_COLORS[o] || '#e879f9' }} />{o}</div>
+              ))}
+              <div className="text-[9px] text-slate-500 pt-0.5">blank = no intervention</div>
+            </div>
+          ) : (
+            <div>
+              <div className="font-semibold mb-1">ΔLST (°C)</div>
+              {[['≤ −3', -3], ['−2', -2], ['−1', -1], ['−0.5', -0.5], ['≈ 0', 0]].map(([l, v]) => (
+                <div key={l} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm border border-slate-300" style={{ background: deltaColor(v) }} />{l}</div>
+              ))}
+            </div>
+          )} />
+      )}
       {data && <p className="text-[10px] text-slate-400 mt-2">{data.points_note} {fmtInt(data.points.length)} cells shown.</p>}
 
       {data?.single_option_estimates?.length > 0 && (

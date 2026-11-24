@@ -391,7 +391,7 @@ def _date_subset(S: Dict[str, Any], max_dates: Optional[int]):
 
 def run(options: List[str], overrides: Optional[Dict[str, Dict[str, float]]] = None, region: str = "All",
         priority: str = "people", coverage_pct: float = 100.0, mode: str = "joint",
-        max_dates: Optional[int] = None, map_points: int = 6000) -> Dict[str, Any]:
+        max_dates: Optional[int] = None, map_points: int = 40000) -> Dict[str, Any]:
     """Simulate `options` on the `coverage_pct` % highest-priority eligible cells of `region`."""
     t0 = time.perf_counter()
     S = setup()
@@ -487,8 +487,10 @@ def run(options: List[str], overrides: Optional[Dict[str, Dict[str, float]]] = N
         cnt, ed = np.histogram(affected, bins=edges)
         hist = [{"from": _r(ed[i], 2), "to": _r(ed[i + 1], 2), "cells": int(cnt[i])} for i in range(len(cnt))]
 
-    # map sample: treated / affected cells first
+    # map: every treated / affected cell inside the municipal area (clipped like every other map)
+    from app.v6 import heatmaps
     mp = res[(res["dLST"].abs() > 0.02) | res["treated"]].dropna(subset=["lat", "lon"])
+    mp = mp[heatmaps.municipal(mp.index.to_numpy())]
     if len(mp) > map_points:
         mp = mp.reindex(mp["dLST"].abs().sort_values(ascending=False).index[:map_points])
     map_cells = [{"lat": _r(rw.lat, 5), "lon": _r(rw.lon, 5), "dLST": _r(rw.dLST, 2), "treated": bool(rw.treated),

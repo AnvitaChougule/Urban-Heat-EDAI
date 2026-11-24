@@ -1,14 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Navbar from '../components/Navbar';
-import { MapContainer, TileLayer, Rectangle, Popup, GeoJSON } from 'react-leaflet';
+import CellMap from '../components/CellMap';
 import { v6API } from '../services/api';
 import { Flame, Layers, Map, Image, BarChart2, Download, ZoomIn, X } from 'lucide-react';
 import { Loading, ErrorBox, fmt, fmtInt, errMsg, REGIONS } from '../components/V6Common';
 
 const SEASONS = ['Pre-Monsoon', 'Post-Monsoon', 'Winter', 'All'];
-// half of a 100 m grid cell in degrees at Pune's latitude (cells are drawn as filled squares, like a raster)
-const HALF_LAT = 0.00045;
-const HALF_LON = 0.000475;
 const SEASON_LABEL = { All: 'All 2025 dates' };
 
 // inferno colour ramp (matplotlib) sampled at 8 stops, for the interactive map
@@ -95,11 +92,8 @@ export default function HeatMap() {
   const [mapErr, setMapErr] = useState(null);
   const [region, setRegion] = useState('All');
   const [layer, setLayer] = useState('pred');
-  const [showWards, setShowWards] = useState(true);
-  const [wardData, setWardData] = useState(null);
 
   useEffect(() => {
-    fetch('/data/pune-admin-wards_2017.geojson').then((r) => (r.ok ? r.json() : null)).then((d) => d && setWardData(d)).catch(() => {});
     v6API.getHeatmapInfo().then((r) => setInfo(r.data)).catch((e) => setInfoErr(errMsg(e)));
   }, []);
 
@@ -167,50 +161,35 @@ export default function HeatMap() {
                   {REGIONS.map((r) => <option key={r}>{r}</option>)}
                 </select>
               </label>
-              <label className="text-slate-400 flex items-center gap-1.5"><input type="checkbox" checked={showWards} onChange={(e) => setShowWards(e.target.checked)} className="accent-orange-500" />PMC wards</label>
               {points && <span className="text-slate-500">{fmtInt(points.length)} cells</span>}
             </div>
             {mapErr && <ErrorBox message={mapErr} />}
-            <div className="relative h-[620px] rounded-2xl overflow-hidden border border-slate-800">
-              {!points ? <Loading label="Loading 100 m cells…" /> : (
-                <MapContainer center={[18.5204, 73.8567]} zoom={12} scrollWheelZoom preferCanvas className="w-full h-full">
-                  <TileLayer attribution='&copy; OpenStreetMap &copy; CARTO' url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png" />
-                  {points.map((p, i) => {
-                    const v = p[layer];
-                    const c = layer === 'err' ? errColor(v, errMax) : infernoColor(v, scale[0], scale[1]);
-                    return (
-                      <Rectangle key={i} bounds={[[p.lat - HALF_LAT, p.lon - HALF_LON], [p.lat + HALF_LAT, p.lon + HALF_LON]]}
-                        pathOptions={{ fillColor: c, fillOpacity: 0.92, weight: 0, stroke: false }}>
-                        <Popup>
-                          <div className="text-xs space-y-1 min-w-[190px]">
-                            <div className="font-bold text-orange-500">R{p.region} · {SEASON_LABEL[season] || season} 2025</div>
-                            <div>v6 predicted: <strong>{fmt(p.pred, 1)}°C</strong></div>
-                            <div>Measured: <strong>{fmt(p.obs, 1)}°C</strong> ({p.dates} date{p.dates === 1 ? '' : 's'})</div>
-                            <div>Error: <strong>{fmt(p.err, 2, true)}°C</strong></div>
-                            <div className="text-[10px] text-slate-500">{p.lat.toFixed(4)}, {p.lon.toFixed(4)}</div>
-                          </div>
-                        </Popup>
-                      </Rectangle>
-                    );
-                  })}
-                  {showWards && wardData && <GeoJSON data={wardData} style={{ color: '#22d3ee', weight: 1.4, fillOpacity: 0, dashArray: '6 3 1 3' }} />}
-                </MapContainer>
-              )}
-              <div className="absolute bottom-5 right-5 z-[400] bg-slate-950/90 border border-slate-700 rounded-xl p-3 text-[10px] text-slate-300">
-                <div className="font-semibold mb-1.5 flex items-center gap-1"><Layers className="w-3 h-3" />{layer === 'err' ? 'Error (°C)' : 'LST (°C)'}</div>
-                {layer === 'err' ? (
+            {!points ? <Loading label="Loading 100 m cells…" /> : (
+              <CellMap height="620px"
+                cells={points.map((p) => ({ ...p, color: layer === 'err' ? errColor(p.err, errMax) : infernoColor(p[layer], scale[0], scale[1]) }))}
+                renderPopup={(p) => (
+                  <div className="text-xs space-y-1 min-w-[190px]">
+                    <div className="font-bold text-orange-400">R{p.region} · {SEASON_LABEL[season] || season} 2025</div>
+                    <div>v6 predicted: <strong>{fmt(p.pred, 1)}°C</strong></div>
+                    <div>Measured: <strong>{fmt(p.obs, 1)}°C</strong> ({p.dates} date{p.dates === 1 ? '' : 's'})</div>
+                    <div>Error: <strong>{fmt(p.err, 2, true)}°C</strong></div>
+                    <div className="text-[10px] text-slate-400">{p.lat.toFixed(4)}, {p.lon.toFixed(4)}</div>
+                  </div>
+                )}
+                legend={layer === 'err' ? (
                   <>
+                    <div className="font-semibold mb-1">Error (°C)</div>
                     <div className="w-40 h-3 rounded" style={{ background: 'linear-gradient(to right,#1d4ed8,#60a5fa,#f1f5f9,#f87171,#b91c1c)' }} />
                     <div className="flex justify-between mt-1 font-mono"><span>−{fmt(errMax, 1)}</span><span>0</span><span>+{fmt(errMax, 1)}</span></div>
                   </>
                 ) : (
                   <>
+                    <div className="font-semibold mb-1">{layer === 'pred' ? 'v6 predicted' : 'Measured'} LST (°C)</div>
                     <div className="w-40 h-3 rounded" style={{ background: `linear-gradient(to right,${INFERNO.join(',')})` }} />
                     <div className="flex justify-between mt-1 font-mono"><span>{scale[0]}</span><span>{scale[1]}</span></div>
                   </>
-                )}
-              </div>
-            </div>
+                )} />
+            )}
           </div>
         )}
 

@@ -51,6 +51,15 @@ def _grid() -> Dict[str, Any]:
     return _CACHE["grid"]
 
 
+def municipal(cell_ids) -> np.ndarray:
+    """Boolean mask: is each cell inside the municipal (2017 ward) boundary? Used to clip every map the same way."""
+    try:
+        inside = _grid()["cells"]["inside"]
+    except Exception:
+        return np.ones(len(cell_ids), bool)
+    return inside.reindex(pd.Index(cell_ids)).fillna(False).to_numpy(bool)
+
+
 def _wards():
     if "wards" in _CACHE:
         return _CACHE["wards"]

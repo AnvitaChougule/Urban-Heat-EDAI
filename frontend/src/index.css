@@ -37,3 +37,8 @@
 .leaflet-popup-tip {
   background: #1e293b !important;
 }
+
+/* Shared cell maps (CellMap): white background like the raster heatmaps */
+.leaflet-container.cellmap {
+  background-color: #ffffff !important;
+}

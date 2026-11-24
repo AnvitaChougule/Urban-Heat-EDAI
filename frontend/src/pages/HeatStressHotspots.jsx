@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Navbar from '../components/Navbar';
-import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet';
+import CellMap from '../components/CellMap';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import { Flame, Users, Map as MapIcon, Layers } from 'lucide-react';
 import { v6API } from '../services/api';
@@ -9,10 +9,13 @@ import HeatIndexPanel from '../components/HeatIndexPanel';
 import { Card, Loading, ErrorBox, Limits, Table, SEASONS, fmt, fmtInt, chartTooltipStyle, errMsg } from '../components/V6Common';
 
 const CLASS_COLORS = {
-  'persistent hotspot': '#dc2626',
+  'persistent hotspot': '#b91c1c',
   'frequent hotspot': '#f97316',
+  'occasional hotspot': '#fdba74',
+  'not significant': '#e5e7eb',
   'frequent coldspot': '#60a5fa',
-  'persistent coldspot': '#1d4ed8'
+  'persistent coldspot': '#1d4ed8',
+  'too few clear dates': '#ffffff'
 };
 
 export default function HeatStressHotspots() {
@@ -25,11 +28,11 @@ export default function HeatStressHotspots() {
   useEffect(() => {
     setHs(null); setCells(null); setErr(null);
     v6API.getHeatStress(season).then((r) => setHs(r.data)).catch((e) => setErr(errMsg(e)));
-    v6API.getHotspotCells(season, 15000).then((r) => setCells(r.data)).catch(() => setCells({ available: false }));
+    v6API.getHotspotCells(season, 60000).then((r) => setCells(r.data)).catch(() => setCells({ available: false }));
   }, [season]);
 
   const seasonRow = hs?.by_season?.find((r) => r.season === season);
-  const pts = (cells?.points || []).filter((p) => showCold || p.cls.includes('hotspot'));
+  const pts = (cells?.points || []).filter((p) => showCold || p.cls.includes('hotspot'));  // coldspots / not significant hidden when unticked
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -64,33 +67,28 @@ export default function HeatStressHotspots() {
 
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
               <Card title="Hotspot map (Getis-Ord Gi*)" icon={MapIcon} className="xl:col-span-2"
-                subtitle={cells?.available ? `${fmtInt(pts.length)} classified urban cells shown` : 'Cell map not available'}
-                right={<label className="text-[11px] text-slate-400 flex items-center gap-1.5"><input type="checkbox" checked={showCold} onChange={(e) => setShowCold(e.target.checked)} className="accent-blue-500" />coldspots</label>}>
-                <div className="relative h-[480px] rounded-lg overflow-hidden border border-slate-800">
-                  {!cells ? <Loading /> : (
-                    <MapContainer center={[18.5204, 73.8567]} zoom={11} scrollWheelZoom preferCanvas className="w-full h-full">
-                      <TileLayer attribution='&copy; CARTO' url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png" />
-                      {pts.map((p, i) => (
-                        <CircleMarker key={i} center={[p.lat, p.lon]} radius={2.5}
-                          pathOptions={{ fillColor: CLASS_COLORS[p.cls] || '#94a3b8', fillOpacity: 0.8, weight: 0 }}>
-                          <Popup>
-                            <div className="text-xs space-y-1">
-                              <div className="font-bold" style={{ color: CLASS_COLORS[p.cls] }}>{p.cls}</div>
-                              <div>R{p.region} · {p.lcz}</div>
-                              <div>Hot on {fmt((p.hot_share || 0) * 100, 0)}% of dates</div>
-                              <div>Residents: {fmtInt(p.population)}</div>
-                            </div>
-                          </Popup>
-                        </CircleMarker>
-                      ))}
-                    </MapContainer>
-                  )}
-                  <div className="absolute bottom-3 right-3 z-[400] bg-slate-950/90 border border-slate-700 rounded-lg p-2 text-[10px] text-slate-300 space-y-0.5">
-                    {Object.entries(CLASS_COLORS).map(([k, c]) => (
-                      <div key={k} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ background: c }} />{k}</div>
-                    ))}
-                  </div>
-                </div>
+                subtitle={cells?.available ? `${fmtInt(pts.length)} classified urban cells (100 m), municipal area` : 'Cell map not available'}
+                right={<label className="text-[11px] text-slate-400 flex items-center gap-1.5"><input type="checkbox" checked={showCold} onChange={(e) => setShowCold(e.target.checked)} className="accent-blue-500" />show all classes</label>}>
+                {!cells ? <Loading /> : (
+                  <CellMap height="480px"
+                    cells={pts.map((p) => ({ ...p, color: CLASS_COLORS[p.cls] || '#94a3b8' }))}
+                    renderPopup={(p) => (
+                      <div className="text-xs space-y-1">
+                        <div className="font-bold" style={{ color: CLASS_COLORS[p.cls] }}>{p.cls}</div>
+                        <div>R{p.region} · {p.lcz}</div>
+                        <div>Hot on {fmt((p.hot_share || 0) * 100, 0)}% of dates</div>
+                        <div>Residents: {fmtInt(p.population)}</div>
+                      </div>
+                    )}
+                    legend={(
+                      <div className="space-y-0.5">
+                        {Object.entries(CLASS_COLORS).filter(([k]) => k !== 'too few clear dates').map(([k, c]) => (
+                          <div key={k} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm border border-slate-300" style={{ background: c }} />{k}</div>
+                        ))}
+                        <div className="text-[9px] text-slate-500 pt-0.5">blank = non-urban (forest, hills, water)</div>
+                      </div>
+                    )} />
+                )}
               </Card>
 
               <Card title="People in hotspots by region" icon={Users} subtitle={`${season}, ranked`}>

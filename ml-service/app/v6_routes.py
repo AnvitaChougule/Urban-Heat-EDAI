@@ -39,7 +39,7 @@ def v6_heat_stress(season: Optional[str] = Query(None)):
 
 
 @router.get("/hotspot-cells")
-def v6_hotspot_cells(season: Optional[str] = Query(None), max_points: int = Query(12000, ge=100, le=60000),
+def v6_hotspot_cells(season: Optional[str] = Query(None), max_points: int = Query(60000, ge=100, le=80000),
                      include_cold: bool = Query(True)):
     return _guard(evidence.hotspot_cells, season, max_points, include_cold)
 
