@@ -24,6 +24,7 @@ from app.langgraph_workflow import LangGraphWorkflow
 from app.report_generator import ReportGenerator
 from app.news_extractor import NewsExtractor
 from app.heatmap_generator import HeatmapGenerator
+from app.v6_routes import router as v6_router, warm_up_in_background as v6_warm_up
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("pune-urban-heat-ml")
@@ -42,12 +43,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(v6_router)
+
 # In-memory prediction job store
 RUN_JOBS: Dict[str, Dict[str, Any]] = {}
 
 @app.on_event("startup")
 def startup_event():
     logger.info("Initializing ML Service: loading CatBoost model and metadata")
+    v6_warm_up()  # v6 model + cooling simulator load in a background thread
     try:
         ModelLoader.get_instance().load(settings.MODEL_PATH, settings.MODEL_SUMMARY_PATH)
         DataLoader.get_dataset_metadata(settings.DATASET_PATH)
@@ -406,18 +410,29 @@ def get_feature_correlation(feature: str = Query("NDVI")):
         "binned_distribution": binned
     }
 
+_AGENTIC_CACHE: Dict[str, Any] = {}
+_AGENTIC_LOCK = __import__("threading").Lock()
+
+
 @app.get("/recommendations/{run_id}")
-def get_recommendations(run_id: str):
+def get_recommendations(run_id: str, refresh: bool = False):
     cached = PredictionPipeline._cached_prediction_result
     if cached is None:
         cached = PredictionPipeline.run_prediction(target_year=2025, anchor_year=2024, sample_frac=0.03, compute_shap=True)
 
-    agentic = LangGraphWorkflow.run_agentic_analysis(
-        regional_summaries=cached["regional_summaries"],
-        shap_rankings=cached["shap_global"],
-        ward_summaries=cached["ward_summaries"]
-    )
-    return agentic
+    # The LLM call takes 1-3 minutes: reuse its answer for the same prediction (refresh=true to redo). The key is the
+    # prediction's content (not the object), and the lock makes simultaneous page loads wait for one call.
+    m = cached.get("metrics", {})
+    key = (m.get("prediction_year"), m.get("total_points"), m.get("mean_predicted_lst_C"))
+    with _AGENTIC_LOCK:
+        if refresh or _AGENTIC_CACHE.get("key") != key:
+            _AGENTIC_CACHE["value"] = LangGraphWorkflow.run_agentic_analysis(
+                regional_summaries=cached["regional_summaries"],
+                shap_rankings=cached["shap_global"],
+                ward_summaries=cached["ward_summaries"]
+            )
+            _AGENTIC_CACHE["key"] = key if _AGENTIC_CACHE["value"].get("provider") in ("groq", "openrouter") else None
+        return _AGENTIC_CACHE["value"]
 
 @app.get("/reports/{run_id}/markdown")
 def get_markdown_report(run_id: str):
@@ -453,11 +468,15 @@ def get_news_events(region_id: Optional[str] = None):
 def refresh_news():
     raw_results, errors = NewsExtractor.search_serper_news()
     events = NewsExtractor.extract_structured_events(raw_results)
+    status = NewsExtractor.last_status or {}
+    if raw_results and status and not status.get("used_live_events", True):
+        errors = errors + ["LLM extraction produced no usable live events - showing the curated reference events"]
     return {
         "success": True,
         "total_events": len(events),
         "events": events,
-        "errors": errors
+        "errors": errors + status.get("errors", []),
+        "extraction_status": status
     }
 
 # ============================================================

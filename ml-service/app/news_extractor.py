@@ -4,6 +4,7 @@ import json
 import logging
 from urllib.parse import urlparse
 from typing import List, Dict, Any, Tuple
+import time
 import requests
 import numpy as np
 from app.config import settings
@@ -121,8 +122,39 @@ CURATED_PUNE_EVENTS = [
     }
 ]
 
+NEWS_BATCH_SIZE = 8
+
+
+def _parse_json_array(content: str) -> List[Dict[str, Any]]:
+    """JSON array from an LLM reply; if the reply was cut off, keep every complete object before the cut."""
+    text = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M).strip()
+    start = text.find("[")
+    if start < 0:
+        obj = json.loads(text)
+        return obj if isinstance(obj, list) else [obj]
+    body = text[start:]
+    try:
+        return json.loads(body[:body.rfind("]") + 1] if "]" in body else body)
+    except json.JSONDecodeError:
+        dec, out, i = json.JSONDecoder(), [], 1
+        while i < len(body):
+            while i < len(body) and body[i] in " \r\n\t,":
+                i += 1
+            if i >= len(body) or body[i] != "{":
+                break
+            try:
+                obj, i = dec.raw_decode(body, i)
+            except json.JSONDecodeError:
+                break                      # truncated object: stop, keep what parsed
+            out.append(obj)
+        if not out:
+            raise
+        return out
+
+
 class NewsExtractor:
     _cached_events: List[Dict[str, Any]] = CURATED_PUNE_EVENTS
+    last_status: Dict[str, Any] = {}
 
     @classmethod
     def search_serper_news(cls) -> Tuple[List[Dict[str, Any]], List[str]]:
@@ -188,34 +220,41 @@ class NewsExtractor:
             "potential_environmental_relevance, confidence, source_url. Do not invent facts or URLs."
         )
 
-        headers = {}
-        if settings.GROQ_API_KEY:
-            url = GROQ_URL
-            headers = {"Authorization": f"Bearer {settings.GROQ_API_KEY}", "Content-Type": "application/json"}
-            payload = {
-                "model": settings.GROQ_MODEL,
-                "messages": [{"role": "system", "content": system_prompt},
-                             {"role": "user", "content": json.dumps(raw_results, ensure_ascii=False)}],
-                "temperature": 0.2,
-                "max_tokens": 4000
-            }
-        else:
-            url = OPENROUTER_URL
-            headers = {"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}", "Content-Type": "application/json"}
-            payload = {
-                "model": "openrouter/auto",
-                "messages": [{"role": "system", "content": system_prompt},
-                             {"role": "user", "content": json.dumps(raw_results, ensure_ascii=False)}],
-                "temperature": 0.2,
-                "max_tokens": 4000
-            }
+        from app import llm_client
+
+        # Small batches so one long answer cannot be cut off by max_tokens; a truncated JSON array is repaired
+        # (complete objects kept) instead of discarding the whole run.
+        from concurrent.futures import ThreadPoolExecutor
+
+        batches = [raw_results[i:i + NEWS_BATCH_SIZE] for i in range(0, len(raw_results), NEWS_BATCH_SIZE)]
+        n_batches = len(batches)
+
+        def _one(batch):
+            content, used = llm_client.chat(
+                [{"role": "system", "content": system_prompt},
+                 {"role": "user", "content": json.dumps(batch, ensure_ascii=False)}], max_tokens=4000)
+            return [e for e in _parse_json_array(content) if isinstance(e, dict)], used
+
+        # batches run in parallel (each takes ~45 s on the free models)
+        events, batch_errors, models_used = [], [], []
+        with ThreadPoolExecutor(max_workers=min(5, max(n_batches, 1))) as pool:
+            futures = [pool.submit(_one, b) for b in batches]
+            for k, fut in enumerate(futures, 1):
+                try:
+                    evs, used = fut.result()
+                    events.extend(evs)
+                    models_used.append(used)
+                except Exception as e:
+                    batch_errors.append(f"batch {k}: {str(e)[:300]}")
+        cls.last_status = {
+            "provider": llm_client.provider(), "model": sorted(set(models_used)) or None,
+            "search_results": len(raw_results), "batches": n_batches, "failed_batches": len(batch_errors),
+            "events_extracted": len(events), "errors": batch_errors,
+        }
+        if batch_errors:
+            logger.warning(f"LLM news extraction: {len(batch_errors)}/{n_batches} batches failed: {batch_errors[:2]}")
 
         try:
-            resp = requests.post(url, headers=headers, json=payload, timeout=45)
-            resp.raise_for_status()
-            content = resp.json()["choices"][0]["message"]["content"]
-            match = re.search(r"\[.*\]", content, re.S)
-            events = json.loads(match.group(0) if match else content)
             valid_urls = {x.get("url") for x in raw_results if "url" in x}
             filtered_events = [e for e in events if e.get("source_url") in valid_urls][:15]
 
@@ -227,6 +266,7 @@ class NewsExtractor:
                     e["analysis_region_ids"] = list(range(1, 9))
                 elif loc:
                     try:
+                        time.sleep(1.0)   # Nominatim usage policy: at most 1 request per second
                         geo_res = requests.get(
                             "https://nominatim.openstreetmap.org/search",
                             params={"q": f"{loc}, Pune, Maharashtra, India", "format": "json", "limit": 1},
@@ -251,10 +291,14 @@ class NewsExtractor:
                     e["mapping_status"] = "unmapped"
                     e["analysis_region_ids"] = []
 
+            cls.last_status["events_with_verified_url"] = len(filtered_events)
+            cls.last_status["used_live_events"] = bool(filtered_events)
             cls._cached_events = filtered_events if filtered_events else cls._cached_events
             return cls._cached_events
         except Exception as e:
             logger.warning(f"LLM news extraction failed: {e}. Using baseline events.")
+            cls.last_status = {**(cls.last_status or {}), "used_live_events": False,
+                               "errors": (cls.last_status or {}).get("errors", []) + [f"{type(e).__name__}: {str(e)[:160]}"]}
             return cls._cached_events
 
     @classmethod

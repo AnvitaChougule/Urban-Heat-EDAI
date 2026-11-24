@@ -1,0 +1,191 @@
+{
+ "version": "v1",
+ "created": "2026-11-25",
+ "files": {
+  "data/cb_res_mean.cbm": {
+   "bytes": 1123828,
+   "sha256": "7bb23c4f3b48bc1e59402de2cdc5b373534c45dcf5522882e29987c0805502d5"
+  },
+  "data/v6/dataset/pune_dataset.parquet": {
+   "bytes": 547033216,
+   "sha256": "05e01f26ec8cf823ba6d813b1210754aeaf4694cf71fe918938734d69bc853d4"
+  },
+  "data/v6/dataset/pune_dataset_report.md": {
+   "bytes": 49449,
+   "sha256": "a1bb87fb75d21a0507557538e19ac0919de9149555b7254cd92f75dd158261ef"
+  },
+  "data/v6/dataset/pune_scenes.csv": {
+   "bytes": 2682,
+   "sha256": "521ce37694559533ff37bab349fffe3fb39668dae3a6d2f4d66242bc00f27037"
+  },
+  "data/v6/dataset/pune_static.parquet": {
+   "bytes": 32602136,
+   "sha256": "9342575d7a5483d02c327f854a7413bb25610bc8f000f52649f8d7bd6ddfd51c"
+  },
+  "data/v6/model/ale.json": {
+   "bytes": 2650,
+   "sha256": "bb86c1cc78a35ba71b0d155bc41281cbbad47cd0181f94975f41fac5885392a4"
+  },
+  "data/v6/model/calibration.json": {
+   "bytes": 208,
+   "sha256": "1bc6e1c292c43a2f66656ef8e33794e8a8f4956fa05682be0c6037b8103cb1c1"
+  },
+  "data/v6/model/cleaning_log.csv": {
+   "bytes": 920,
+   "sha256": "7aa98d6b445feb577dbdce8f1e776812caa614052e562e23d138fbe23076e1cf"
+  },
+  "data/v6/model/coverage.csv": {
+   "bytes": 210,
+   "sha256": "7fc126674f7e0d4567e45687ba9f592ffce7db36744d73e9fef288766264c067"
+  },
+  "data/v6/model/cv_metrics.csv": {
+   "bytes": 2580,
+   "sha256": "1c249dbcfa8acc201fd08d3308ab4c1891fb1b237513dc05859465607becbdb2"
+  },
+  "data/v6/model/cv_predictions.parquet": {
+   "bytes": 129000441,
+   "sha256": "58ca7dd810ad8c2535c1a83b8bc6cf8614b60a5d2d94bf09879b8f376fbaf121"
+  },
+  "data/v6/model/date_level_2025.csv": {
+   "bytes": 514,
+   "sha256": "e4aecbc7f15fe57cf4bea8118be35292b9d26a71ca70b440a6f800c9b5708cc2"
+  },
+  "data/v6/model/date_level_model.pkl": {
+   "bytes": 1800,
+   "sha256": "32d1ed2673ee0fb7599c507158bfafe8ba25a56f5d7abf38f3743885f49bd2f1"
+  },
+  "data/v6/model/drivers_by_region.csv": {
+   "bytes": 3439,
+   "sha256": "2137ee82841c632ecf05ff319261c75b4c28b88a586b1d606ca1d0a41a0544af"
+  },
+  "data/v6/model/drivers_by_region_season.csv": {
+   "bytes": 17908,
+   "sha256": "98094cdf25c50775fd048717a62bee04981fd024a5af637a980f8af76f33d4b1"
+  },
+  "data/v6/model/drivers_by_season.csv": {
+   "bytes": 2086,
+   "sha256": "535436e7aa50aa4e31d2c858bff81a56b6439773a5e7710e837b985bc69497a2"
+  },
+  "data/v6/model/features.json": {
+   "bytes": 3491,
+   "sha256": "35e7996a0e2100a186ea4b5de14f39e675cae6ac8e35576cd65f3b27dcdc0c32"
+  },
+  "data/v6/model/fold_models/main_fold0.json": {
+   "bytes": 48033347,
+   "sha256": "a39d49ca751c48317203d18c92e367e49b4f7e1369fb81705f5e688cfdd3bbf6"
+  },
+  "data/v6/model/fold_models/main_fold1.json": {
+   "bytes": 48096198,
+   "sha256": "075a1edd8918f56b3f4955ac6f6ac1e445648de9073e2af07640dcedc7493e5e"
+  },
+  "data/v6/model/fold_models/main_fold2.json": {
+   "bytes": 48354077,
+   "sha256": "1f8567f6180fd22cf0781b437d246920af8fb98e4e79ec112bfdef79db08f33e"
+  },
+  "data/v6/model/fold_models/main_fold3.json": {
+   "bytes": 48476097,
+   "sha256": "d6fcf8e927147a3f7bcd823d00b469361da06af0005b401e32b2913be850ed13"
+  },
+  "data/v6/model/fold_models/main_fold4.json": {
+   "bytes": 48880345,
+   "sha256": "7bd48cf798fbabc929f80dc456990b18e8d1d446727c8e1cf79c7d39bccf4299"
+  },
+  "data/v6/model/model_main_q10.json": {
+   "bytes": 59345501,
+   "sha256": "369ce2279215b1e859267bdbc5e0bd81e382e34f7b1c3c763ac7699019d06957"
+  },
+  "data/v6/model/model_main_q50.json": {
+   "bytes": 48323881,
+   "sha256": "7053a6cac2bacd571fe5c53013aeb4d3cf90bd519d8c749f52b7afcc9a0f6456"
+  },
+  "data/v6/model/model_main_q90.json": {
+   "bytes": 58592607,
+   "sha256": "c204afdca3204d0abf92ed5c45a184232911d3c3e5a114521df5f4184695bf75"
+  },
+  "data/v6/model/permutation_importance.csv": {
+   "bytes": 252,
+   "sha256": "c3b37e41b6904881e363aae7f0650760dee2e50ea58c51177e89daeb9aa25106"
+  },
+  "data/v6/model/physics_baseline.json": {
+   "bytes": 2573,
+   "sha256": "4e285ca206775c9e8f18d36f7d4de2c1b56acc27c7c85dd3adfdd9a7b617bf39"
+  },
+  "data/v6/model/shap_residual_global.csv": {
+   "bytes": 2549,
+   "sha256": "b0edb44bacec75ab4c6df4d3bbf62ef04561f4859f9151dcce103bc6eb0aafb5"
+  },
+  "data/v6/model/training_report.md": {
+   "bytes": 24791,
+   "sha256": "aa73e8d005dc26aa30859c6053defe8afd5aec54e2cea97a4f87f4b46165e962"
+  },
+  "data/v6/outputs/blanket_by_intervention.csv": {
+   "bytes": 712,
+   "sha256": "d048c64fbe64248ec39989463363725f07a7f2218670e755303f0bad1ef39db6"
+  },
+  "data/v6/outputs/blanket_by_region.csv": {
+   "bytes": 2379,
+   "sha256": "3e6f2e3317346e768fb07e7ed2859d7bc076e596199d616021c3e981c91ceaf5"
+  },
+  "data/v6/outputs/cell_options.parquet": {
+   "bytes": 8124046,
+   "sha256": "ce509c2f2b488dec1406ca4ebbb203f48602e837c4c89c7c0834bef20fc50689"
+  },
+  "data/v6/outputs/cost_vs_cooling.csv": {
+   "bytes": 966,
+   "sha256": "d03f42be719a39d0da919ca26eefdd1fa2de5fc971f8c25ec24ab9a356b467f2"
+  },
+  "data/v6/outputs/exposure_by_lcz_urban.csv": {
+   "bytes": 1471,
+   "sha256": "6a25863dae6135114c3322fdaf45725f1ac4eef30a45b7d87c9d065b6241b8ac"
+  },
+  "data/v6/outputs/exposure_by_region.csv": {
+   "bytes": 1472,
+   "sha256": "b7ab7f0ba05c1034f8ca8a715f5bff34c7f9c819cca25dddbb7afd4ea1f9c125"
+  },
+  "data/v6/outputs/exposure_by_region_urban.csv": {
+   "bytes": 1495,
+   "sha256": "d65531bbb9bc863ddf4afe8ee170963c2e2735215f3e696f2109fa8c14ff804f"
+  },
+  "data/v6/outputs/heat_index_by_date.csv": {
+   "bytes": 4365,
+   "sha256": "1af5de4bedac9a1875d4ea0aeceb5f6ba0893d4d52870c841f05086dfb1e8db1"
+  },
+  "data/v6/outputs/hotspot_cells_urban.parquet": {
+   "bytes": 1416175,
+   "sha256": "de9c07e9ab2a7102a04bbb2e386634fd57f5ba6bfc66862dc2c98e4993d720ed"
+  },
+  "data/v6/outputs/hotspot_clusters_urban.csv": {
+   "bytes": 2460,
+   "sha256": "fcad8d4ce3e2b13f7561bb87f76a5538ee02709374aa86b03e7fbc7d03587632"
+  },
+  "data/v6/outputs/hotspot_summary.csv": {
+   "bytes": 435,
+   "sha256": "5d51f13a859bf3bcc5396c9c80a232c4ea9798363588777f5faf920d27f29fb4"
+  },
+  "data/v6/outputs/hotspot_summary_urban.csv": {
+   "bytes": 438,
+   "sha256": "d271f00cc12bb7032ef385b9a070c2d6e5f53a19f282de24c9f2df463e8cc396"
+  },
+  "data/v6/outputs/plan_by_region.csv": {
+   "bytes": 1642,
+   "sha256": "4a1eb071a78176368f679c9250ebc17f5335d78b0c2cebf7b2237aab83ee5f96"
+  },
+  "data/v6/outputs/plan_effect_on_hotspots.csv": {
+   "bytes": 376,
+   "sha256": "5e4fefcef1e8b7bfe45ab03283a3afe0a1766793648e3d8430e8cb7fc3c792e0"
+  },
+  "data/v6/outputs/plan_effect_on_hotspots_urban.csv": {
+   "bytes": 385,
+   "sha256": "bd8d55c46a3463c58f7547ff9b0ead6a2f112f8dfffa52c513dfc273daea8a10"
+  },
+  "data/v6/outputs/scenario_config.json": {
+   "bytes": 2835,
+   "sha256": "89dc5d274e627664a312a4b913ed4665673d6a8d60e02dfa80982a2715c87236"
+  }
+ },
+ "zip": {
+  "name": "urban-heat-edai-data-v1.zip",
+  "bytes": 825920583,
+  "sha256": "d666436c62245ec39eadc7af2decda3dd8f32f671e1cb98bde396f7abb886806"
+ }
+}

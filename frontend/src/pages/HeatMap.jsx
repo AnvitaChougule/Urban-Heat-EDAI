@@ -312,9 +312,9 @@ export default function HeatMap() {
                   <div>
                     <h3 className="font-bold text-white text-base flex items-center gap-2">
                       <Flame className="w-4 h-4 text-orange-400" />
-                      2025 AI Forecast Heatmap
+                      2025 CatBoost Forecast Heatmap (legacy)
                     </h3>
-                    <p className="text-xs text-slate-400 mt-0.5">Physics Ts_phys + CatBoost Residual Correction · 59,752 prediction points</p>
+                    <p className="text-xs text-slate-400 mt-0.5">Physics Ts_phys + CatBoost Residual · 2024 weather replayed + trend · 59,752 prediction points</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button onClick={() => setLightbox('forecast')}
@@ -430,8 +430,13 @@ export default function HeatMap() {
             <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-4">
               <h3 className="font-bold text-white flex items-center gap-2 text-sm">
                 <BarChart2 className="w-4 h-4 text-orange-400" />
-                Model Accuracy vs 2025 Ground Truth Satellite Observations
+                Legacy CatBoost Forecast Accuracy vs 2025 Satellite Observations
               </h3>
+              <p className="text-[11px] text-amber-200 bg-amber-500/5 border border-amber-500/25 rounded-lg p-2">
+                This forecast replays 2024’s Landsat dates and weather, so it over-states 2025’s hottest values.
+                For 2025, use the v6 physics-informed model’s out-of-sample results on the <a href="/predictions" className="underline text-amber-100">Prediction Engine</a> page
+                (and the Dashboard). Note: the R² shown here is a fixed value from the original notebook and is not consistent with the MAE / RMSE beside it.
+              </p>
               <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
                 <MetricCard label="R² Score" value={metrics.R2 ?? '0.8903'} color="text-emerald-400"
                   sub="Overall explained variance" />

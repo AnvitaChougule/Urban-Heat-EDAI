@@ -3,6 +3,7 @@ import Navbar from '../components/Navbar';
 import StatCard from '../components/StatCard';
 import { predictionAPI } from '../services/api';
 import { Play, CheckCircle2, AlertCircle, RefreshCw, Layers, Binary, ShieldCheck } from 'lucide-react';
+import V6Holdout2025Panel from '../components/V6Holdout2025Panel';
 
 export default function Predictions() {
   const [targetYear, setTargetYear] = useState(2025);
@@ -72,13 +73,22 @@ export default function Predictions() {
       <Navbar title="Pune Climate Intelligence Prediction Engine" />
 
       <main className="p-6 space-y-6 max-w-7xl mx-auto w-full">
+        {/* v6 model: the recommended 2025 numbers (out-of-sample) */}
+        <V6Holdout2025Panel />
+
+        <div className="p-3 rounded-lg bg-amber-500/5 border border-amber-500/25 text-[11px] text-amber-200">
+          <strong>Legacy CatBoost pipeline (below), kept for comparison.</strong> For 2025 it does not forecast weather: it takes
+          each 2024 Landsat date (including a hot 2 May) and adds per-cell trends, so it describes “2025 with 2024’s weather”.
+          On 2025 its hottest 10 % (P90) comes out about 5–6 °C above the measured value. Use the v6 results above for 2025.
+        </div>
+
         {/* Configuration Card */}
         <div className="p-6 rounded-xl bg-slate-950/80 border border-slate-800 shadow-xl">
           <div className="flex items-center justify-between mb-4 pb-4 border-b border-slate-800">
             <div>
               <h3 className="text-base font-semibold text-white flex items-center gap-2">
                 <Binary className="w-5 h-5 text-orange-400" />
-                Run Two-Stage Physics + CatBoost LST Prediction
+                Legacy: Physics + CatBoost LST Prediction
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 Calculates linearized energy balance baseline (<code className="text-orange-300">Ts_phys</code>) and predicts empirical residual correction (<code className="text-orange-300">ΔTs</code>).
@@ -98,7 +108,7 @@ export default function Predictions() {
                 disabled={isRunning}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-orange-500"
               >
-                <option value={2025}>2025 (AI Forecast Horizon)</option>
+                <option value={2025}>2025 (2024 weather replayed + trend)</option>
                 <option value={2024}>2024 (Historical Observed)</option>
                 <option value={2023}>2023 (Historical Observed)</option>
               </select>
@@ -202,7 +212,7 @@ export default function Predictions() {
         {result?.metrics && (
           <div className="space-y-6">
             <h3 className="text-sm font-semibold text-white uppercase tracking-wider text-slate-400">
-              Execution Output Metrics ({result.metrics.prediction_year})
+              CatBoost Output Metrics ({result.metrics.prediction_year}{result.metrics.prediction_year === 2025 ? ' — 2024 weather replayed + trend' : ''})
             </h3>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">

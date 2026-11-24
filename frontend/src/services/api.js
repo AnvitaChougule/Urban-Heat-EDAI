@@ -65,7 +65,7 @@ export const environmentAPI = {
 };
 
 export const recommendationAPI = {
-  getForPrediction: (id) => api.get(`/recommendations/${id}`)
+  getForPrediction: (id) => api.get(`/recommendations/${id}`, { timeout: 600000 })
 };
 
 export const reportAPI = {
@@ -75,7 +75,7 @@ export const reportAPI = {
 
 export const newsAPI = {
   getEvents: (region_id) => api.get('/news', { params: { region_id } }),
-  refresh: () => api.post('/news/refresh')
+  refresh: () => api.post('/news/refresh', null, { timeout: 600000 })
 };
 
 export const heatmapAPI = {
@@ -84,6 +84,27 @@ export const heatmapAPI = {
   forecastImageUrl: () => '/api/heatmap/forecast',
   observedImageUrl: () => '/api/heatmap/observed',
   comparisonImageUrl: () => '/api/heatmap/comparison'
+};
+
+export const v6API = {
+  getStatus: () => api.get('/v6/status'),
+  getHeatStress: (season) => api.get('/v6/heat-stress', { params: { season } }),
+  getHotspotCells: (season, max_points = 12000) => api.get('/v6/hotspot-cells', { params: { season, max_points } }),
+  getDrivers: () => api.get('/v6/drivers'),
+  getScenarios: () => api.get('/v6/scenarios'),
+  getPlan: () => api.get('/v6/plan'),
+  getValidation: () => api.get('/v6/validation'),
+  getPlanPlacement: (params) => api.get('/v6/plan/placement', { params }),
+  getHeatIndex: (year) => api.get('/v6/heat-index', { params: { year } }),
+  getHoldout2025: () => api.get('/v6/holdout-2025'),
+  getHoldout2025Map: (max_points = 15000) => api.get('/v6/holdout-2025/map', { params: { max_points } }),
+  getModelVsActual: () => api.get('/v6/model-vs-actual'),
+  getTrends: (year) => api.get('/v6/trends', { params: { year } }),
+  getSeasonalZones: (year) => api.get('/v6/seasonal-zones', { params: { year } }),
+  getSimulatorOptions: () => api.get('/v6/simulator/options'),
+  getSimulatorStatus: () => api.get('/v6/simulator/status'),
+  // First run waits for the model + season rows to load, so allow up to 10 minutes.
+  runSimulation: (payload) => api.post('/v6/simulator/run', payload, { timeout: 600000 })
 };
 
 export default api;

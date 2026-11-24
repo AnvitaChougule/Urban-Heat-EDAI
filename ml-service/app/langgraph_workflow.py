@@ -68,7 +68,44 @@ class LangGraphWorkflow:
 
         # If LLM API key is present, attempt LLM generation with fallback
         try:
-            return cls._call_llm_pipeline(regional_summaries, shap_rankings)
+            data = cls._call_llm_pipeline(regional_summaries, shap_rankings)
+            # Keep the evidence-based cards (the page renders recommendation_list) and attach the LLM text per region.
+            rec_results = RecommendationEngine.generate_recommendations(
+                regional_summaries=regional_summaries, shap_rankings=shap_rankings, ward_summaries=ward_summaries)
+            p1 = cls._by_region(data.get("phase1_diagnoses"))
+            p2 = cls._by_region(data.get("phase2_recommendations"))
+            # Region-first layout: {"regions": [{"region_id": "R1", "phase1_diagnoses": ..., "phase2_recommendations": ...}]}
+            for reg in (data.get("regions") or []) if not (p1 or p2) else []:
+                if isinstance(reg, dict) and (reg.get("region_id") or reg.get("region")):
+                    k = str(reg.get("region_id") or reg.get("region"))
+                    k = k if k.startswith("R") else f"R{k}"
+                    a = next((v for kk, v in reg.items() if "diagnos" in kk.lower() or "phase1" in kk.lower()), None)
+                    b = next((v for kk, v in reg.items() if "recommend" in kk.lower() or "phase2" in kk.lower()), None)
+                    if isinstance(a, list):   # a list of sentences: first is the diagnosis, the rest are findings
+                        a = {"diagnosis": a[0] if a else "", "key_findings": a[1:]}
+                    if a is not None:
+                        p1[k] = a
+                    if b is not None:
+                        p2[k] = b
+            for r in rec_results:
+                rid = str(r.get("region_id"))
+                d1, d2 = p1.get(rid), p2.get(rid)
+                if d1 is not None:
+                    diag = cls._pick_text(d1, ("diagnos", "summary", "assessment"), dump=False)
+                    risk = cls._pick_text(d1, ("risk", "severity", "level"), dump=False)
+                    r["llm_diagnosis"] = diag or (f"Heat risk level: {risk}" if risk else None)
+                    findings = cls._pick_list(d1, ("finding", "driver", "observation"))
+                    if findings:
+                        r["llm_key_findings"] = findings
+                if d2 is not None:
+                    r["llm_recommendations"] = cls._pick_list(d2, ("recommend", "action", "intervention", "strateg")) or \
+                        [cls._pick_text(d2, ("recommend", "action", "summary"))]
+                    for extra in ("priority", "expected_impact"):
+                        if isinstance(d2, dict) and isinstance(d2.get(extra), str):
+                            r[f"llm_{extra}"] = d2[extra]
+                r["llm_model"] = data.get("model")
+            data["recommendation_list"] = rec_results
+            return data
         except Exception as e:
             logger.warning(f"LLM generation failed: {e}. Falling back to deterministic expert engine.")
             rec_results = RecommendationEngine.generate_recommendations(
@@ -83,6 +120,51 @@ class LangGraphWorkflow:
                 "recommendation_list": rec_results
             }
 
+    @staticmethod
+    def _as_text(x) -> str:
+        if isinstance(x, str):
+            return x
+        if isinstance(x, dict):
+            return "; ".join(f"{k}: {v}" for k, v in x.items() if k not in ("region_id", "region"))
+        return json.dumps(x, ensure_ascii=False)
+
+    @classmethod
+    def _pick_text(cls, d, hints, dump: bool = True) -> str:
+        """First string field whose name contains one of `hints` (LLMs name these fields differently).
+        With dump=False, returns "" instead of flattening the whole object when nothing matches."""
+        if not isinstance(d, dict):
+            return cls._as_text(d)
+        for k, v in d.items():
+            if any(h in k.lower() for h in hints) and isinstance(v, str) and v.strip():
+                return v
+        return cls._as_text(d) if dump else ""
+
+    @classmethod
+    def _pick_list(cls, d, hints) -> List[str]:
+        if isinstance(d, list):
+            return [cls._as_text(x) for x in d]
+        if not isinstance(d, dict):
+            return []
+        for k, v in d.items():
+            if any(h in k.lower() for h in hints) and isinstance(v, list) and v:
+                return [cls._as_text(x) for x in v]
+        return []
+
+    @staticmethod
+    def _by_region(section) -> Dict[str, Any]:
+        """LLM phases come back as a list of {region_id, ...} or a dict keyed by region: normalise to {'R1': ...}."""
+        out: Dict[str, Any] = {}
+        if isinstance(section, dict):
+            for k, v in section.items():
+                out[str(k) if str(k).startswith("R") else f"R{k}"] = v
+        elif isinstance(section, list):
+            for v in section:
+                if isinstance(v, dict):
+                    k = str(v.get("region_id") or v.get("region") or "")
+                    if k:
+                        out[k if k.startswith("R") else f"R{k}"] = v
+        return out
+
     @classmethod
     def _call_llm_pipeline(
         cls,
@@ -93,33 +175,21 @@ class LangGraphWorkflow:
             f"You are an expert urban climate planner analyzing Pune, India for 2025 LST heat mitigation.\n"
             f"Regional summary data:\n{json.dumps(regional_summaries[:8], indent=2)}\n"
             f"Top SHAP drivers:\n{json.dumps(shap_rankings[:10], indent=2)}\n\n"
-            f"Provide a structured JSON output with 'phase1_diagnoses' and 'phase2_recommendations' for each region."
+            f"Return ONLY this JSON object, one entry per region R1-R8, no other keys:\n"
+            f'{{"phase1_diagnoses": [{{"region_id": "R1", "diagnosis": "<2-3 sentences>", '
+            f'"key_findings": ["<finding>", "..."]}}, ...],\n'
+            f' "phase2_recommendations": [{{"region_id": "R1", "priority": "<Very High|High|Moderate|Low>", '
+            f'"recommendations": ["<action>", "..."]}}, ...]}}\n'
+            f"Do not invent numeric cooling estimates (degC reductions); describe the expected direction only."
         )
 
-        headers = {}
-        if settings.GROQ_API_KEY:
-            url = "https://api.groq.com/openai/v1/chat/completions"
-            headers = {"Authorization": f"Bearer {settings.GROQ_API_KEY}", "Content-Type": "application/json"}
-            payload = {
-                "model": settings.GROQ_MODEL,
-                "messages": [{"role": "system", "content": "You are a professional climate analyst. Respond only in valid JSON."},
-                             {"role": "user", "content": prompt}],
-                "temperature": 0.2,
-                "response_format": {"type": "json_object"}
-            }
-        else:
-            url = "https://openrouter.ai/api/v1/chat/completions"
-            headers = {"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}", "Content-Type": "application/json"}
-            payload = {
-                "model": "openrouter/auto",
-                "messages": [{"role": "system", "content": "You are a professional climate analyst. Respond only in valid JSON."},
-                             {"role": "user", "content": prompt}],
-                "temperature": 0.2
-            }
-
-        resp = requests.post(url, headers=headers, json=payload, timeout=45)
-        resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"]
-        data = json.loads(content)
-        data["provider"] = "groq" if settings.GROQ_API_KEY else "openrouter"
+        from app import llm_client
+        content, model_used = llm_client.chat(
+            [{"role": "system", "content": "You are a professional climate analyst. Respond only in valid JSON."},
+             {"role": "user", "content": prompt}], max_tokens=6000, timeout=180)
+        text = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M).strip()
+        start, end = text.find("{"), text.rfind("}")
+        data = json.loads(text[start:end + 1] if start >= 0 and end > start else text)
+        data["provider"] = llm_client.provider()
+        data["model"] = model_used
         return data

@@ -201,6 +201,40 @@ export default function MitigationRecommendations() {
                     </div>
                   </div>
 
+                  {/* LLM reasoning (only when an LLM key is configured and the model answered) */}
+                  {(rec.llm_diagnosis || rec.llm_key_findings?.length > 0 || rec.llm_recommendations?.length > 0) && (
+                    <div className="p-4 rounded-xl bg-indigo-500/5 border border-indigo-500/25 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-indigo-300 flex items-center gap-1.5">
+                          <Zap className="w-3.5 h-3.5" /> AI analysis
+                        </span>
+                        {rec.llm_model && <span className="text-[10px] font-mono text-slate-400">{rec.llm_model}</span>}
+                      </div>
+                      {rec.llm_diagnosis && (
+                        <p className="text-[12px] text-slate-200 leading-relaxed">
+                          <strong className="text-indigo-200">Diagnosis: </strong>{rec.llm_diagnosis}
+                        </p>
+                      )}
+                      {rec.llm_key_findings?.length > 0 && (
+                        <ul className="text-[11px] text-slate-400 space-y-0.5 list-disc pl-5">
+                          {rec.llm_key_findings.map((t, i) => <li key={i}>{t}</li>)}
+                        </ul>
+                      )}
+                      {rec.llm_priority && (
+                        <p className="text-[11px] text-indigo-200"><strong>Priority:</strong> {rec.llm_priority}</p>
+                      )}
+                      {rec.llm_recommendations?.length > 0 && (
+                        <ul className="text-[12px] text-slate-300 space-y-1 list-disc pl-5">
+                          {rec.llm_recommendations.map((t, i) => <li key={i}>{t}</li>)}
+                        </ul>
+                      )}
+                      <p className="text-[10px] text-slate-500">
+                        LLM-generated from the regional LST and SHAP summary; check against the model evidence before acting.
+                        Any °C reduction quoted here is the LLM's guess — use the Cooling Simulator / Optimal Plan for modelled estimates.
+                      </p>
+                    </div>
+                  )}
+
                   {/* Intervention cards grid */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {rec.recommended_interventions?.map((it, i) => (

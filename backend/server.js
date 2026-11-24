@@ -13,6 +13,7 @@ const recommendationRoutes = require('./src/routes/recommendationRoutes');
 const reportRoutes = require('./src/routes/reportRoutes');
 const newsRoutes = require('./src/routes/newsRoutes');
 const heatmapRoutes = require('./src/routes/heatmapRoutes');
+const v6Routes = require('./src/routes/v6Routes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -32,6 +33,7 @@ app.use('/api/recommendations', recommendationRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/news', newsRoutes);
 app.use('/api/heatmap', heatmapRoutes);
+app.use('/api/v6', v6Routes);
 
 app.get('/api/health', (req, res) => {
   res.json({

@@ -97,7 +97,13 @@ class DataLoader:
             df = df[df["season"].notna() & (df["season"] != "nan")].copy()
 
         if sample_frac and 0.0 < sample_frac < 1.0:
-            df = df.sample(frac=sample_frac, random_state=42).copy()
+            # Sample whole CELLS (every date of each chosen cell), not random rows: per-cell trends in the forecast need
+            # each cell's full history; a random-row sample left 2-3 scattered dates per cell and produced wild slopes.
+            if "cell_id" in df.columns:
+                cells = pd.Series(df["cell_id"].unique()).sample(frac=sample_frac, random_state=42)
+                df = df[df["cell_id"].isin(set(cells))].copy()
+            else:
+                df = df.sample(frac=sample_frac, random_state=42).copy()
 
         logger.info(f"Loaded and filtered {len(df)} historical rows")
         return df

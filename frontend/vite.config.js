@@ -8,7 +8,10 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://localhost:5000',
-        changeOrigin: true
+        changeOrigin: true,
+        // the cooling simulator's first run loads the model and season rows (can take a few minutes)
+        timeout: 600000,
+        proxyTimeout: 600000
       }
     }
   }

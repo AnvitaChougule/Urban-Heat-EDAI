@@ -68,3 +68,26 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# =====================================
+# 7. DATA (shared as a GitHub Release zip, not in git)
+#    Get it with: python scripts/fetch_data.py
+# =====================================
+data/v6/*
+!data/v6/MANIFEST.json
+release/
+# legacy data folder names
+pune/
+pune_/
+pune_v2_model/
+cv_predictions.parquet
+cell_options.parquet
+heat_index_by_date.csv
+
+# generated run reports (the committed sample run is kept)
+outputs/reports/run_*
+!outputs/reports/run_2025_55b6811c_*
+outputs/point_level/
+
+# local tool config (machine-specific paths)
+.claude/

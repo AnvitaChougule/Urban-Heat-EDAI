@@ -14,6 +14,12 @@ import MitigationRecommendations from './pages/MitigationRecommendations';
 import Reports from './pages/Reports';
 import ModelInfo from './pages/ModelInfo';
 import UserProfile from './pages/UserProfile';
+import CoolingSimulator from './pages/CoolingSimulator';
+import HeatStressHotspots from './pages/HeatStressHotspots';
+import HeatDrivers from './pages/HeatDrivers';
+import OptimalPlan from './pages/OptimalPlan';
+import TrendsZones from './pages/TrendsZones';
+import ModelValidation from './pages/ModelValidation';
 import Login from './pages/Login';
 import Register from './pages/Register';
 
@@ -45,6 +51,12 @@ export default function App() {
           <Route path="/shap" element={<Layout><ShapExplainability /></Layout>} />
           <Route path="/environment" element={<Layout><EnvironmentalAnalysis /></Layout>} />
           <Route path="/recommendations" element={<Layout><MitigationRecommendations /></Layout>} />
+          <Route path="/hotspots" element={<Layout><HeatStressHotspots /></Layout>} />
+          <Route path="/drivers" element={<Layout><HeatDrivers /></Layout>} />
+          <Route path="/trends" element={<Layout><TrendsZones /></Layout>} />
+          <Route path="/simulator" element={<Layout><CoolingSimulator /></Layout>} />
+          <Route path="/plan" element={<Layout><OptimalPlan /></Layout>} />
+          <Route path="/validation" element={<Layout><ModelValidation /></Layout>} />
           <Route path="/reports" element={<Layout><Reports /></Layout>} />
           <Route path="/model-info" element={<Layout><ModelInfo /></Layout>} />
           <Route path="/profile" element={<Layout><UserProfile /></Layout>} />

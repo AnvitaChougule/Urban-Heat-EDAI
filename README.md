@@ -49,11 +49,19 @@ $$\text{Final Predicted LST} = \text{Physics-Based Energy Balance } (T_{s,\text{
 ```
 Pune_Urban_Heat_WebApp/
 │
-├── data/                                 # Foundation data files
-│   ├── pune_dataset.parquet              # 3.58M rows x 91 columns (547 MB)
-│   ├── cb_res_mean.cbm                   # Trained CatBoost model (508 trees)
-│   ├── pune_v6_model_summary.json        # Physics parameters & metrics
-│   └── pune-admin-wards_2017.geojson     # 15 PMC administrative wards
+├── data/                                 # Data (large files come from scripts/fetch_data.py)
+│   ├── cb_res_mean.cbm                   # Legacy CatBoost residual model (508 trees)        [fetched]
+│   ├── pune_v6_model_summary.json        # Legacy model physics parameters & metrics
+│   ├── pune-admin-wards_2017.geojson     # 15 PMC administrative wards
+│   └── v6/
+│       ├── MANIFEST.json                 # file list + SHA-256 of every data file (in git)
+│       ├── dataset/                      # pune_dataset.parquet (3.58M cell x date rows), static layer, scenes [fetched]
+│       ├── model/                        # v6 physics + monotone XGBoost (q10/q50/q90, 5 CV folds), CV metrics, drivers, cv_predictions [fetched]
+│       └── outputs/                      # hotspots, exposure, scenarios, optimised plan, cell options, heat index [fetched]
+│
+├── scripts/
+│   ├── fetch_data.py                     # download + verify + unpack the data (GitHub Release)
+│   └── package_data.py                   # maintainers: build the data zip + MANIFEST.json
 │
 ├── reference/
 │   └── EDAI_Pune_2025_Forecast_CatBoost_SHAP_LangGraph_Gradio_FIXED_v2.ipynb
@@ -99,7 +107,24 @@ Pune_Urban_Heat_WebApp/
 
 ---
 
-### 2. Setup Database (Optional if MySQL Installed)
+### 2. Get the Data (required, ~790 MB download)
+The dataset and trained models are too large for git; they are published as a zip on the repository's
+GitHub Release (tag `data-v1`). From the repository root:
+```powershell
+python scripts/fetch_data.py
+```
+This downloads the zip, checks every file against `data/v6/MANIFEST.json` (SHA-256) and unpacks it into `data/`.
+Already have the zip? `python scripts/fetch_data.py --zip <path-to>/urban-heat-edai-data-v1.zip`.
+Check an existing copy: `python scripts/fetch_data.py --check`.
+
+### 3. API Keys (optional)
+Copy `ml-service/.env.example` to `ml-service/.env`. Live news needs `SERPER_API_KEY`; LLM reasoning needs
+`OPENROUTER_API_KEY` (free models are used by default) or `GROQ_API_KEY`. Without keys the app uses curated
+news events and the rule-based recommendation engine.
+
+---
+
+### 4. Setup Database (Optional if MySQL Installed)
 In MySQL CLI or Workbench:
 ```sql
 SOURCE D:/edai/database/schema.sql;
@@ -108,7 +133,7 @@ SOURCE D:/edai/database/seed.sql;
 
 ---
 
-### 3. Install Dependencies
+### 5. Install Dependencies
 
 #### Python ML Service:
 ```powershell
@@ -136,7 +161,7 @@ cd ..
 
 ---
 
-### 4. Run the Validation Suite
+### 6. Run the Validation Suite
 Verify that the Python ML service faithfully reproduces the notebook pipeline:
 ```powershell
 .\ml-service\venv\Scripts\python validate_ml_service.py
@@ -145,7 +170,7 @@ Verify that the Python ML service faithfully reproduces the notebook pipeline:
 
 ---
 
-### 5. Start the Complete Application
+### 7. Start the Complete Application
 
 Open **three separate PowerShell terminals**:
 
@@ -172,7 +197,7 @@ npm run dev
 
 ---
 
-### 6. Access the Application
+### 8. Access the Application
 Open your web browser and navigate to:
 ```
 http://localhost:3000
@@ -182,6 +207,36 @@ http://localhost:3000
 - **Admin**: Username: `admin` | Password: `Admin@123`
 - **Researcher**: Username: `researcher` | Password: `Researcher@123`
 *(Or click Register to create a new researcher account).*
+
+---
+
+## 🌡️ EDAI v6 layer (from the analysis notebook)
+
+Ported from the v6 analysis notebook and the *EDAI v6 Implementation Plan* (sections 5–8). It reads `data/v6/`
+(files are found by name; extra roots can be set with `V6_SEARCH_ROOTS`):
+
+| Folder | Contents |
+|---|---|
+| `data/v6/dataset/` | `pune_dataset.parquet` (100 m cell × Landsat date), static layer, scene list |
+| `data/v6/model/` | physics baseline, monotone XGBoost q10/q50/q90, 5 spatial-CV fold models, drivers, CV metrics, ALE, `cv_predictions.parquet` (out-of-sample predictions) |
+| `data/v6/outputs/` | hotspot / exposure tables, heat index, blanket scenarios, optimised plan + per-cell placement, cost-vs-cooling curve, `scenario_config.json` |
+
+**2025 numbers come from the v6 model, out-of-sample** (trained 2020–2024, never saw 2025): P90 45.3 °C vs 45.7 °C
+measured, MAE 1.22 °C, R² 0.926 (strict test with unseen 2 km blocks: R² 0.907). The older CatBoost "2025 forecast"
+replays 2024's dates and weather and over-states the hottest 10 % by ~5 °C; it is kept, labelled *legacy*, for comparison.
+
+| Page | What it shows | API |
+|---|---|---|
+| **Hotspots & Exposure** | Getis-Ord Gi* persistent hot/cold spots map, people exposed by region / LCZ, hotspot clusters | `GET /v6/heat-stress`, `/v6/hotspot-cells` |
+| **Heat Drivers (°C)** | Grouped driver contributions vs tree-covered reference cells, by region and season, 90 % ranges; permutation importance | `GET /v6/drivers` |
+| **Trends & Seasonal Zones** | Theil–Sen + least-squares slopes, >2 °C year-jump flags, persistent hot/cool regions, hottest/coldest region per season | `GET /v6/trends`, `/v6/seasonal-zones` |
+| **Model Validation** | Temporal + spatial-block CV, ablation (physics only vs v5 XGBoost vs constrained), interval coverage, monotone constraints, ALE | `GET /v6/validation` |
+| **Cooling Simulator** | Live: edit land cover / roofs / pavements / building form, re-run the physics-informed model, ΔLST map with 80 % range, extrapolation flags, cost | `POST /v6/simulator/run` |
+| **Optimal Plan** | Budget-constrained placement, cost-vs-cooling curve (median + robust q10), plan by region, effect on hotspots, blanket scenarios | `GET /v6/plan`, `/v6/scenarios` |
+
+The simulator loads ~660k Pre-Monsoon rows and 6 XGBoost models in a background thread at start-up (~1 min on CPU;
+disable with `V6_WARM_SIMULATOR=false`). A 3-date run takes ~8 s, all 9 dates ~25 s. All ΔLST figures are model
+estimates of ~10:30 land-surface temperature; unit costs in `scenario_config.json` are placeholders.
 
 ---
 

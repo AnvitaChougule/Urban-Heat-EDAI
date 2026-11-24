@@ -86,7 +86,8 @@ const mlClient = {
   },
 
   getRecommendations: async (runId) => {
-    const res = await client.get(`/recommendations/${runId}`);
+    // first call runs the LLM reasoning (about a minute on the free models)
+    const res = await client.get(`/recommendations/${runId}`, { timeout: 600000 });
     return res.data;
   },
 
@@ -101,7 +102,8 @@ const mlClient = {
   },
 
   refreshNews: async () => {
-    const res = await client.post('/news/refresh');
+    // live search + LLM extraction in batches + geocoding can take several minutes
+    const res = await client.post('/news/refresh', null, { timeout: 600000 });
     return res.data;
   },
 
