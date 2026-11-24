@@ -17,6 +17,7 @@ import { MapContainer, TileLayer, Rectangle, Popup, GeoJSON, useMap, useMapEvent
 // half a 100 m cell in degrees at Pune's latitude (~18.5 N)
 const HALF_LAT = 0.00045;
 const HALF_LON = 0.000475;
+const OVERLAP = 1.12;
 const WARD_URL = '/data/pune-admin-wards_2017.geojson';
 let wardCache = null;
 
@@ -61,15 +62,19 @@ export default function CellMap({ cells = [], renderPopup, legend, height = '520
   const [basemap, setBasemap] = useState('none');
   const [picked, setPicked] = useState(null);
 
-  // Rectangles are cheap on the canvas renderer; memo so popups / basemap toggles do not re-create 25k layers
+  // Rectangles are cheap on the canvas renderer; memo so popups / basemap toggles do not re-create 25k layers.
+  // Each square is drawn ~12 % larger than the cell so neighbours overlap: otherwise anti-aliased edges leave
+  // white seams between cells (a visible grid).
   const squares = useMemo(() => cells.map((c, i) => (
     <Rectangle key={i} interactive={false}
-      bounds={[[c.lat - HALF_LAT, c.lon - HALF_LON], [c.lat + HALF_LAT, c.lon + HALF_LON]]}
+      bounds={[[c.lat - HALF_LAT * OVERLAP, c.lon - HALF_LON * OVERLAP], [c.lat + HALF_LAT * OVERLAP, c.lon + HALF_LON * OVERLAP]]}
       pathOptions={{ fillColor: c.color, fillOpacity: 1, stroke: false }} />
   )), [cells]);
 
   return (
-    <div className="relative rounded-lg overflow-hidden border border-slate-800" style={{ height, background: '#ffffff' }}>
+    // isolation: isolate keeps Leaflet's high z-index controls (zoom, toggles) inside this box, so they do not
+    // float over the sticky page header when the page scrolls
+    <div className="relative rounded-lg overflow-hidden border border-slate-800" style={{ height, background: '#ffffff', isolation: 'isolate', zIndex: 0 }}>
       <MapContainer center={[18.52, 73.86]} zoom={11} scrollWheelZoom preferCanvas zoomSnap={0.25}
         className="w-full h-full cellmap">
         {basemap === 'streets' && (
