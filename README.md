@@ -119,6 +119,13 @@ This downloads the zip, checks every file against `data/v6/MANIFEST.json` (SHA-2
 Already have the zip? `python scripts/fetch_data.py --zip <path-to>/urban-heat-edai-data-v1.zip`.
 Check an existing copy: `python scripts/fetch_data.py --check`.
 
+Need only the trained models? Download the [model-only archive](https://github.com/AnvitaChougule/Urban-Heat-EDAI/releases/download/data-v1/urban-heat-edai-model-v1.zip) and extract it from the repository root:
+```powershell
+Invoke-WebRequest -Uri "https://github.com/AnvitaChougule/Urban-Heat-EDAI/releases/download/data-v1/urban-heat-edai-model-v1.zip" -OutFile "urban-heat-edai-model-v1.zip"
+Expand-Archive -Path "urban-heat-edai-model-v1.zip" -DestinationPath .
+```
+This provides `data/v6/model/` only; the full data download above is still required to run the complete application.
+
 ### 3. API Keys (optional)
 Copy `ml-service/.env.example` to `ml-service/.env`. Live news needs `SERPER_API_KEY`; LLM reasoning needs
 `OPENROUTER_API_KEY` (free models are used by default) or `GROQ_API_KEY`. Without keys the app uses curated
