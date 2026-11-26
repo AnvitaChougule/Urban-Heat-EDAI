@@ -52,6 +52,7 @@ RUN_JOBS: Dict[str, Dict[str, Any]] = {}
 def startup_event():
     logger.info("Initializing ML Service: loading CatBoost model and metadata")
     v6_warm_up()  # v6 model + cooling simulator load in a background thread
+    NewsExtractor.load_cache()  # last live news (survives restarts)
     try:
         ModelLoader.get_instance().load(settings.MODEL_PATH, settings.MODEL_SUMMARY_PATH)
         DataLoader.get_dataset_metadata(settings.DATASET_PATH)
@@ -461,7 +462,10 @@ def get_news_events(region_id: Optional[str] = None):
     return {
         "success": True,
         "total_events": len(events),
-        "events": events
+        "events": events,
+        "live": NewsExtractor.is_live(),
+        "fetched_at": NewsExtractor.fetched_at,
+        "extraction_status": NewsExtractor.last_status or {}
     }
 
 @app.post("/news/refresh")
@@ -469,12 +473,16 @@ def refresh_news():
     raw_results, errors = NewsExtractor.search_serper_news()
     events = NewsExtractor.extract_structured_events(raw_results)
     status = NewsExtractor.last_status or {}
+    if not raw_results and not any("SERPER_API_KEY" in e for e in errors):
+        errors = errors + ["The news search returned no results from trusted sources - showing the previous events"]
     if raw_results and status and not status.get("used_live_events", True):
         errors = errors + ["LLM extraction produced no usable live events - showing the curated reference events"]
     return {
         "success": True,
         "total_events": len(events),
         "events": events,
+        "live": NewsExtractor.is_live(),
+        "fetched_at": NewsExtractor.fetched_at,
         "errors": errors + status.get("errors", []),
         "extraction_status": status
     }

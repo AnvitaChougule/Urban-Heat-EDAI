@@ -3,7 +3,7 @@ import re
 import json
 import logging
 from urllib.parse import urlparse
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Optional, Tuple
 import time
 import requests
 import numpy as np
@@ -12,18 +12,80 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 SERPER_URL = "https://google.serper.dev/search"
+SERPER_NEWS_URL = "https://google.serper.dev/news"   # Google News: dated articles from news publishers
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-SEARCH_TERMS = [
-    "tree cutting tree plantation urban greening park",
-    "road widening metro flyover construction",
-    "lake restoration wetland water body",
-    "heatwave extreme heat IMD",
-    "cool roofs heat action plan",
-    "industrial project land use redevelopment",
-    "urban flooding drought rainfall water scarcity"
+SEARCH_TERMS = [            # simple topic queries for Google News (long OR-queries return google.com/goto redirects)
+    "Pune tree felling", "Pune tree plantation green cover", "Pune hills urban forest encroachment",
+    "Pune metro flyover construction", "Pune road widening",
+    "Pune lake river restoration", "Pune heatwave temperature IMD", "Pune heat action plan cool roof",
+    "Pune industrial project redevelopment", "Pune flood drought water scarcity"
 ]
+# Trusted sources (v6 notebook news layer): local Pune outlets / government first, then national news and agencies.
+LOCAL_DOMAINS = ["punemirror.com", "punekarnews.in", "pmc.gov.in", "pcmcindia.gov.in", "maharashtra.gov.in",
+                 "loksatta.com", "lokmat.com", "punemetrorail.org", "pmrda.gov.in"]
+NATIONAL_DOMAINS = ["indianexpress.com", "hindustantimes.com", "timesofindia.indiatimes.com", "thehindu.com", "ndtv.com",
+                    "economictimes.indiatimes.com", "business-standard.com", "downtoearth.org.in", "pib.gov.in",
+                    "moef.gov.in", "imd.gov.in", "mausam.imd.gov.in", "ndma.gov.in", "cwc.gov.in", "cpcb.nic.in",
+                    "moes.gov.in", "fsi.nic.in", "livemint.com", "deccanherald.com", "news18.com", "freepressjournal.in"]
+BLOCKED_DOMAINS = {"facebook.com", "instagram.com", "youtube.com", "youtu.be", "x.com", "twitter.com", "t.co",
+                   "linkedin.com", "threads.net", "pinterest.com", "reddit.com", "quora.com"}
+NEWS_WINDOW_DAYS = 730          # search the last two years
+NEWS_MAX_RESULTS = 48
+NEWS_CACHE = settings.OUTPUT_DIR / "news_cache.json"
+VAGUE_PLACES = {"pune", "pune city", "pune district", "maharashtra", "india", "north pune", "south pune", "east pune",
+                "west pune", "central pune", "city-wide", "citywide", "multiple locations", "various locations", "n/a", "none"}
+BROAD_PLACE_TYPES = {"city", "county", "state", "state_district", "district", "country", "region", "administrative"}
+
+
+def _domain_verdict(url: str) -> str:
+    """'ok' for trusted news / government domains, 'social' for social media, 'other' for anything else."""
+    host = (urlparse(url).hostname or "").lower().strip(".")
+    if not host:
+        return "other"
+    match = lambda d: host == d or host.endswith("." + d)
+    if any(match(d) for d in BLOCKED_DOMAINS):
+        return "social"
+    if match("google.com") or match("goo.gl"):
+        return "other"                       # google.com/goto redirects, not articles
+    return "ok"                              # Google News only indexes news publishers
+
+
+def _place_candidates(loc: str) -> List[str]:
+    """LLM place strings carry notes ("Kothrud, Pune (DP road project)"): drop brackets and the city / state names,
+    then try the cleaned string and its first part."""
+    t = re.sub(r"\([^)]*\)", " ", loc)
+    parts = [p.strip(" .;-") for p in re.split(r"[,;/]| and ", t)]
+    parts = [p for p in parts if p and p.lower() not in VAGUE_PLACES and p.lower() not in ("pune district", "pmc", "pcmc")
+             and not p.lower().startswith("pune ")]          # generic "Pune hills", "Pune city" -> too vague to place
+    out = []
+    first = parts[0] if parts else ""
+    for c in (", ".join(parts[:2]), first, first.split("-")[0].strip() if "-" in first else ""):
+        if c and c not in out:
+            out.append(c)
+    return out[:3]
+
+
+_REGION_CELLS = None
+
+
+def _region_of(lat: float, lon: float):
+    """Region (R1-R8) of the nearest 100 m dataset cell; None when the point is outside the study area."""
+    global _REGION_CELLS
+    try:
+        if _REGION_CELLS is None:
+            import pandas as pd
+            from app.v6 import paths
+            p = paths.find("pune_static.parquet")
+            s = pd.read_parquet(p, columns=["cell_id", "lat", "lon", "region_id"]).drop_duplicates("cell_id")
+            _REGION_CELLS = (s["lat"].to_numpy(), s["lon"].to_numpy(), s["region_id"].to_numpy())
+        la, lo, rid = _REGION_CELLS
+        d2 = (la - lat) ** 2 + ((lo - lon) * 0.948) ** 2          # cos(18.5 deg) for longitude
+        i = int(np.argmin(d2))
+        return int(rid[i]) if d2[i] ** 0.5 <= 0.002 else None   # within ~200 m of a cell
+    except Exception:
+        return None
 
 # Baseline curated reference events for Pune — topic descriptions are real/verified,
 # but source_url fields below are INTENTIONALLY CLEARED (set to None) because
@@ -156,45 +218,94 @@ class NewsExtractor:
     _cached_events: List[Dict[str, Any]] = CURATED_PUNE_EVENTS
     last_status: Dict[str, Any] = {}
 
+    fetched_at: Optional[str] = None
+
     @classmethod
     def search_serper_news(cls) -> Tuple[List[Dict[str, Any]], List[str]]:
         """
-        Executes Google Serper search matching Cell 21 of the notebook.
+        Google News search through Serper (news layer of the v6 notebook): one query per topic over the last
+        NEWS_WINDOW_DAYS days, run in parallel. Social-media posts and Google redirect links are dropped (counts in
+        last_status); results from trusted local / national outlets are listed first.
         """
         serper_key = settings.SERPER_API_KEY
         if not serper_key:
             logger.info("SERPER_API_KEY not configured. Using verified Pune baseline news events.")
-            return cls._cached_events, ["SERPER_API_KEY missing - using curated events"]
+            cls.last_status = {"search": "skipped: SERPER_API_KEY missing"}
+            return [], ["SERPER_API_KEY missing - using curated events"]
 
-        out = []
-        seen = set()
-        errors = []
+        from concurrent.futures import ThreadPoolExecutor
+        from datetime import date, timedelta
+        end, start = date.today(), date.today() - timedelta(days=NEWS_WINDOW_DAYS)
+        tbs = f"cdr:1,cd_min:{start.month}/{start.day}/{start.year},cd_max:{end.month}/{end.day}/{end.year}"
+        queries = list(SEARCH_TERMS)
 
-        for term in SEARCH_TERMS:
+        def one(q):
             try:
-                r = requests.post(
-                    SERPER_URL,
-                    headers={"X-API-KEY": serper_key},
-                    json={"q": f"Pune Maharashtra India {term} 2024 2025", "num": 6, "gl": "in", "hl": "en"},
-                    timeout=25
-                )
+                r = requests.post(SERPER_NEWS_URL, headers={"X-API-KEY": serper_key, "Content-Type": "application/json"},
+                                  json={"q": q, "num": 10, "tbs": tbs, "gl": "in", "hl": "en"}, timeout=25)
                 r.raise_for_status()
-                for x in r.json().get("organic", []):
-                    u = x.get("link", "")
-                    if u and u not in seen:
-                        seen.add(u)
-                        out.append({
-                            "title": x.get("title", ""),
-                            "source": urlparse(u).netloc,
-                            "date": x.get("date", "unknown"),
-                            "snippet": x.get("snippet", ""),
-                            "url": u
-                        })
+                return r.json().get("news", []), None
             except Exception as e:
-                errors.append(f"{term}: {e}")
+                return [], f"{q[:60]}…: {type(e).__name__}: {str(e)[:120]}"
 
-        logger.info(f"Retrieved {len(out)} organic news results from Serper")
-        return out[:35], errors
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            outcomes = list(pool.map(one, queries))
+
+        out, seen, errors = [], set(), []
+        hits = rejected_social = rejected_domain = 0
+        for items, err in outcomes:
+            if err:
+                errors.append(err)
+            for x in items:
+                hits += 1
+                u = x.get("link", "")
+                if not u or u in seen:
+                    continue
+                seen.add(u)
+                verdict = _domain_verdict(u)
+                if verdict == "social":
+                    rejected_social += 1
+                    continue
+                if verdict == "other":
+                    rejected_domain += 1
+                    continue
+                out.append({"title": x.get("title", ""), "source": x.get("source") or urlparse(u).netloc,
+                            "date": x.get("date", "unknown"), "snippet": x.get("snippet", ""), "url": u})
+        # trusted local / national outlets first, so they survive the NEWS_MAX_RESULTS cut
+        trusted = tuple(LOCAL_DOMAINS + NATIONAL_DOMAINS)
+        out.sort(key=lambda r: 0 if any((urlparse(r["url"]).hostname or "").endswith(d) for d in trusted) else 1)
+        cls.last_status = {"search": "ok" if out else "no usable results", "queries": len(queries),
+                           "window": f"{start.isoformat()} to {end.isoformat()}", "search_hits": hits,
+                           "rejected_social_media": rejected_social, "rejected_untrusted_domain": rejected_domain,  # google redirects
+                           "kept_results": len(out), "search_errors": len(errors)}
+        logger.info(f"Serper: {hits} hits from {len(queries)} queries -> {len(out)} kept "
+                    f"({rejected_social} social, {rejected_domain} other domains dropped)")
+        return out[:NEWS_MAX_RESULTS], errors[:5]
+
+    @classmethod
+    def save_cache(cls):
+        """Keep the last live events on disk so a restart does not fall back to the curated list."""
+        try:
+            NEWS_CACHE.parent.mkdir(parents=True, exist_ok=True)
+            NEWS_CACHE.write_text(json.dumps({"fetched_at": cls.fetched_at, "status": cls.last_status,
+                                              "events": cls._cached_events}, ensure_ascii=False, indent=1), encoding="utf-8")
+        except Exception as e:  # pragma: no cover
+            logger.warning(f"news cache not saved: {e}")
+
+    @classmethod
+    def load_cache(cls):
+        try:
+            if NEWS_CACHE.exists():
+                d = json.loads(NEWS_CACHE.read_text(encoding="utf-8"))
+                if d.get("events"):
+                    cls._cached_events, cls.fetched_at, cls.last_status = d["events"], d.get("fetched_at"), d.get("status") or {}
+                    logger.info(f"Loaded {len(cls._cached_events)} live news events from {NEWS_CACHE.name} ({cls.fetched_at})")
+        except Exception as e:  # pragma: no cover
+            logger.warning(f"news cache not loaded: {e}")
+
+    @classmethod
+    def is_live(cls) -> bool:
+        return bool(cls.fetched_at) and cls._cached_events is not CURATED_PUNE_EVENTS
 
     @classmethod
     def extract_structured_events(
@@ -247,6 +358,7 @@ class NewsExtractor:
                 except Exception as e:
                     batch_errors.append(f"batch {k}: {str(e)[:300]}")
         cls.last_status = {
+            **(cls.last_status or {}),
             "provider": llm_client.provider(), "model": sorted(set(models_used)) or None,
             "search_results": len(raw_results), "batches": n_batches, "failed_batches": len(batch_errors),
             "events_extracted": len(events), "errors": batch_errors,
@@ -256,44 +368,56 @@ class NewsExtractor:
 
         try:
             valid_urls = {x.get("url") for x in raw_results if "url" in x}
-            filtered_events = [e for e in events if e.get("source_url") in valid_urls][:15]
+            filtered_events = [e for e in events if e.get("source_url") in valid_urls][:20]
 
-            # Approximate Nominatim locality mapping
+            # Map each event to a region: geocode its place (OpenStreetMap Nominatim, 1 request / s), then take the
+            # region of the nearest 100 m dataset cell. Vague places and geocodes that only return the city itself
+            # (e.g. "North Pune", "Pune") stay unmapped rather than being pinned to the city centre.
             for e in filtered_events:
-                loc = e.get("location_description")
-                if e.get("city_wide"):
+                loc = (e.get("location_description") or "").strip()
+                e["analysis_region_ids"] = []
+                if e.get("city_wide") in (True, "true", "True", "yes"):
                     e["mapping_status"] = "city_wide_scope"
                     e["analysis_region_ids"] = list(range(1, 9))
-                elif loc:
+                    continue
+                if not loc or loc.lower() in VAGUE_PLACES:
+                    e["mapping_status"] = "unmapped_vague_place"
+                    continue
+                geo = []
+                for q in _place_candidates(loc):          # cleaned place, then its first part
                     try:
-                        time.sleep(1.0)   # Nominatim usage policy: at most 1 request per second
-                        geo_res = requests.get(
-                            "https://nominatim.openstreetmap.org/search",
-                            params={"q": f"{loc}, Pune, Maharashtra, India", "format": "json", "limit": 1},
-                            headers={"User-Agent": "EDAI-Pune-UrbanHeat/1.0"},
-                            timeout=10
-                        ).json()
-                        if geo_res:
-                            la = float(geo_res[0]["lat"])
-                            lo = float(geo_res[0]["lon"])
-                            rid = int(np.clip((la - lat_min) / lat_span, 0, 0.999999) * 4) + 1 + int(np.clip((lo - lon_min) / lon_span, 0, 0.999999) * 2) * 4
-                            e["mapping_status"] = "point_mapped_approximate"
-                            e["latitude"] = la
-                            e["longitude"] = lo
-                            e["analysis_region_ids"] = [rid]
-                        else:
-                            e["mapping_status"] = "unmapped"
-                            e["analysis_region_ids"] = []
+                        time.sleep(1.0)                   # Nominatim usage policy: 1 request per second
+                        geo = requests.get("https://nominatim.openstreetmap.org/search",
+                                           params={"q": f"{q}, Pune, Maharashtra, India", "format": "jsonv2", "limit": 1},
+                                           headers={"User-Agent": "EDAI-Urban-Heat/1.0"}, timeout=10).json()
                     except Exception:
-                        e["mapping_status"] = "unmapped"
-                        e["analysis_region_ids"] = []
+                        geo = []
+                    if geo:
+                        break
+                if not geo:
+                    e["mapping_status"] = "unmapped_not_found"
+                    continue
+                g = geo[0]
+                if str(g.get("addresstype") or g.get("type") or "").lower() in BROAD_PLACE_TYPES:
+                    e["mapping_status"] = "unmapped_city_level_geocode"
+                    continue
+                la, lo = float(g["lat"]), float(g["lon"])
+                rid = _region_of(la, lo)
+                e["latitude"], e["longitude"] = la, lo
+                if rid is None:
+                    e["mapping_status"] = "outside_study_area"
                 else:
-                    e["mapping_status"] = "unmapped"
-                    e["analysis_region_ids"] = []
+                    e["mapping_status"] = "point_mapped_approximate"
+                    e["analysis_region_ids"] = [rid]
 
             cls.last_status["events_with_verified_url"] = len(filtered_events)
             cls.last_status["used_live_events"] = bool(filtered_events)
-            cls._cached_events = filtered_events if filtered_events else cls._cached_events
+            if filtered_events:
+                from datetime import datetime
+                cls._cached_events = filtered_events
+                cls.fetched_at = datetime.now().isoformat(timespec="minutes")
+                cls.last_status["mapped_to_region"] = sum(1 for e in filtered_events if e.get("mapping_status") == "point_mapped_approximate")
+                cls.save_cache()
             return cls._cached_events
         except Exception as e:
             logger.warning(f"LLM news extraction failed: {e}. Using baseline events.")
