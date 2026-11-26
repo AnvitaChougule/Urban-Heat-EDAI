@@ -61,6 +61,7 @@ export default function MitigationRecommendations() {
   const [newsLoading, setNewsLoading] = useState(true);
   const [newsRefreshing, setNewsRefreshing] = useState(false);
   const [newsError, setNewsError] = useState(null);
+  const [newsMeta, setNewsMeta] = useState({ live: false, fetched_at: null, extraction_status: {}, errors: [] });
 
   useEffect(() => {
     // Load recommendations
@@ -78,6 +79,7 @@ export default function MitigationRecommendations() {
       .then(res => {
         if (res.data?.success && res.data.events) {
           setNewsEvents(res.data.events);
+          setNewsMeta({ live: !!res.data.live, fetched_at: res.data.fetched_at, extraction_status: res.data.extraction_status || {}, errors: [] });
         }
       })
       .catch(err => setNewsError('Could not load news events. The ML service may be offline.'))
@@ -91,9 +93,12 @@ export default function MitigationRecommendations() {
       const res = await newsAPI.refresh();
       if (res.data?.success && res.data.events) {
         setNewsEvents(res.data.events);
+        setNewsMeta({ live: !!res.data.live, fetched_at: res.data.fetched_at, extraction_status: res.data.extraction_status || {}, errors: res.data.errors || [] });
+      } else {
+        setNewsError(res.data?.message || 'Live news query returned no data.');
       }
     } catch (err) {
-      setNewsError('Live news query failed — check if the ML service and Serper API key are configured.');
+      setNewsError(`Live news query failed: ${err.response?.data?.message || err.message}. Check that the ML service is running and the API keys are set.`);
     } finally {
       setNewsRefreshing(false);
     }
@@ -326,34 +331,61 @@ export default function MitigationRecommendations() {
               </button>
             </div>
 
-            {/* How it works info */}
-            <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-700/60 flex items-start gap-3 text-xs text-slate-400">
-              <Info className="w-4 h-4 text-sky-400 mt-0.5 flex-shrink-0" />
-              <span>
-                <strong className="text-amber-400">⚠ Default events shown are curated reference topics</strong> — real Pune urban heat themes (PMC cool roofs, Metro tree felling, lake restoration, Hadapsar development, IMD heatwave alerts) but <strong className="text-white">without verified live article links</strong>.
-                Click <strong className="text-orange-400">"Live Re-Query News"</strong> to fetch real, current, verifiable articles via the <strong className="text-sky-400">Serper API</strong> (Google Search) + <strong className="text-orange-400">LLM structuring</strong>. Only live-queried articles have working source links.
-              </span>
-            </div>
+            {/* Status: live or curated, when, how many sources kept / dropped, errors */}
+            {(() => {
+              const st = newsMeta.extraction_status || {};
+              if (newsRefreshing) {
+                return (
+                  <div className="p-4 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs text-sky-200 flex items-start gap-3">
+                    <RefreshCw className="w-4 h-4 animate-spin mt-0.5 flex-shrink-0" />
+                    <span>Searching trusted news and government sources (last 2 years), then the LLM extracts events and each place is mapped to a region.
+                      This takes about <strong>1–3 minutes</strong> on the free models — keep this page open.</span>
+                  </div>
+                );
+              }
+              return newsMeta.live ? (
+                <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 space-y-1.5">
+                  <div className="flex items-center gap-2 font-semibold text-emerald-300">
+                    <CheckCircle2 className="w-4 h-4" /> Live news · fetched {newsMeta.fetched_at?.replace('T', ' ')}
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-emerald-200/90">
+                    {st.search_hits != null && <span>{st.search_hits} search results</span>}
+                    {st.rejected_social_media != null && <span>{st.rejected_social_media} social-media posts dropped</span>}
+                    {st.rejected_untrusted_domain != null && <span>{st.rejected_untrusted_domain} other sites dropped</span>}
+                    {st.kept_results != null && <span>{st.kept_results} trusted articles read</span>}
+                    {st.events_with_verified_url != null && <span>{st.events_with_verified_url} events with verified links</span>}
+                    {st.mapped_to_region != null && <span>{st.mapped_to_region} placed on a region</span>}
+                    {st.model && <span className="font-mono">{[].concat(st.model).join(', ')}</span>}
+                    {st.window && <span>window {st.window}</span>}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-xs text-amber-200">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 mt-0.5 flex-shrink-0" />
+                  <div>
+                    <strong className="text-amber-400">Showing curated reference events (not live news)</strong>
+                    <p className="mt-1 text-amber-300/80">
+                      Real Pune heat themes without verified article links. Click <strong className="text-white">Live Re-Query News</strong> to search
+                      trusted news and government sources (Serper) and structure the results with the LLM. Needs <code className="bg-amber-900/40 px-1 rounded">SERPER_API_KEY</code> and
+                      an LLM key in <code className="bg-amber-900/40 px-1 rounded">ml-service/.env</code>.
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {newsMeta.errors?.length > 0 && (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs space-y-1">
+                <div className="flex items-center gap-2 font-semibold"><AlertTriangle className="w-4 h-4" /> Last refresh reported problems</div>
+                {newsMeta.errors.slice(0, 4).map((e, i) => <div key={i} className="font-mono text-[11px] break-all">• {e}</div>)}
+              </div>
+            )}
 
             {/* Error banner */}
             {newsError && (
               <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-sm flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                 {newsError}
-              </div>
-            )}
-
-            {/* Reference events banner — shown when events are fallback curated data */}
-            {!newsLoading && newsEvents.length > 0 && newsEvents.some(e => e.project_status?.includes('Reference')) && (
-              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-xs text-amber-200">
-                <AlertTriangle className="w-4 h-4 text-amber-400 mt-0.5 flex-shrink-0" />
-                <div>
-                  <strong className="text-amber-400">Showing Reference Events (not live news)</strong>
-                  <p className="mt-1 text-amber-300/80">
-                    These are curated <strong>topic references</strong> about real Pune urban heat themes — PMC programmes, Metro construction, lake restoration, IMD alerts — but they are <strong>not fetched from live news sources</strong> and have no verified article links.
-                    Click <strong className="text-white">"Live Re-Query News"</strong> above to fetch real, verifiable current articles via Google Search (Serper API). A working Serper API key must be configured in <code className="bg-amber-900/40 px-1 rounded">ml-service/.env</code>.
-                  </p>
-                </div>
               </div>
             )}
 

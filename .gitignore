@@ -94,3 +94,6 @@ outputs/point_level/
 
 # generated v6 raster heatmaps (rendered on demand by the ML service)
 outputs/heatmaps_v6/
+
+# live news saved between restarts (runtime data)
+outputs/news_cache.json
