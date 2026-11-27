@@ -103,7 +103,7 @@ const mlClient = {
 
   refreshNews: async () => {
     // live search + LLM extraction in batches + geocoding can take several minutes
-    const res = await client.post('/news/refresh', null, { timeout: 600000 });
+    const res = await client.post('/news/refresh', {}, { timeout: 600000 });
     return res.data;
   },
 

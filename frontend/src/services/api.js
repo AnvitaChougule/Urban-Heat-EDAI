@@ -75,7 +75,7 @@ export const reportAPI = {
 
 export const newsAPI = {
   getEvents: (region_id) => api.get('/news', { params: { region_id } }),
-  refresh: () => api.post('/news/refresh', null, { timeout: 600000 })
+  refresh: () => api.post('/news/refresh', {}, { timeout: 600000 })
 };
 
 export const heatmapAPI = {
