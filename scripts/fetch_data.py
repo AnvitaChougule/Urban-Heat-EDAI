@@ -1,4 +1,4 @@
-"""Download and unpack the data the app needs (about 680 MB download, 1.1 GB unpacked).
+"""Download and unpack the data the app needs (about 790 MB download, 1.1 GB unpacked).
 
     python scripts/fetch_data.py                 # download from the GitHub Release and unpack at the repo root
     python scripts/fetch_data.py --zip FILE.zip  # use a zip you already downloaded
