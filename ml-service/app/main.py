@@ -18,7 +18,7 @@ from app.environmental_analysis import (
     compute_feature_binned_lst,
     compute_regional_environmental_profiles
 )
-from app.regional_analysis import WardManager
+from app.regional_analysis import WardManager, assign_8_regions
 from app.recommendations import RecommendationEngine
 from app.langgraph_workflow import LangGraphWorkflow
 from app.report_generator import ReportGenerator
@@ -384,8 +384,9 @@ def get_environment_overview():
     cached = PredictionPipeline._cached_prediction_result
     if cached is None or "data_df" not in cached:
         # Load historical 2024
-        df = DataLoader.read_filtered_historical(columns=["LST", "NDVI", "NDBI", "albedo", "wc_tree", "impervious_frac", "wind_speed"], start_year=2024, end_year=2024, sample_frac=0.1)
+        df = DataLoader.read_filtered_historical(columns=["lat", "lon", "LST", "NDVI", "NDBI", "albedo", "wc_tree", "impervious_frac", "wind_speed"], start_year=2024, end_year=2024, sample_frac=0.1)
         df["LST_predicted"] = df["LST"]
+        df["analysis_region_id"] = assign_8_regions(df)
     else:
         df = cached["data_df"]
 
