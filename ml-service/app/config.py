@@ -30,20 +30,36 @@ class Settings:
             return cls.BASE_DIR.joinpath(*parts)
         return p
 
+    def _pick(self, env_key: str, candidates: list) -> Path:
+        """The configured path if it exists, else the first candidate that exists, else the configured/first one.
+
+        An old .env (or shell variable) can still point at a pre-reorganisation location such as data/pune_dataset.parquet;
+        falling back to the data/v6 layout keeps the legacy endpoints working instead of failing with "file not found"."""
+        configured = self._resolve(os.getenv(env_key, ""), candidates[0])
+        if configured.exists():
+            return configured
+        for c in candidates:
+            if c.exists():
+                return c
+        return configured
+
     def __init__(self):
-        self.DATA_DIR: Path = self._resolve(os.getenv("DATA_DIR", ""), self.BASE_DIR / "data")
+        data = self.BASE_DIR / "data"
+        self.DATA_DIR: Path = self._pick("DATA_DIR", [data])
         self.OUTPUT_DIR: Path = self._resolve(os.getenv("OUTPUT_DIR", ""), self.BASE_DIR / "outputs")
 
-        default_ds = self.DATA_DIR / "pune_dataset.parquet"
-        if not default_ds.exists() and (self.DATA_DIR / "v6" / "dataset" / "pune_dataset.parquet").exists():
-            default_ds = self.DATA_DIR / "v6" / "dataset" / "pune_dataset.parquet"   # v6 dataset folder
-        self.DATASET_PATH: Path = self._resolve(os.getenv("DATASET_PATH", ""), default_ds)
-        default_model = self.DATA_DIR / "cb_res_mean.cbm"
-        if not default_model.exists() and (self.BASE_DIR / "cb_res_mean.cbm").exists():
-            default_model = self.BASE_DIR / "cb_res_mean.cbm"   # model dropped at the repo root
-        self.MODEL_PATH: Path = self._resolve(os.getenv("MODEL_PATH", ""), default_model)
-        self.MODEL_SUMMARY_PATH: Path = self._resolve(os.getenv("MODEL_SUMMARY_PATH", ""), self.DATA_DIR / "pune_v6_model_summary.json")
-        self.BOUNDARY_PATH: Path = self._resolve(os.getenv("BOUNDARY_PATH", ""), self.DATA_DIR / "pune-admin-wards_2017.geojson")
+        dirs = list(dict.fromkeys([self.DATA_DIR, data]))
+        def cands(*rel):
+            return [d.joinpath(*r) for d in dirs for r in rel]
+
+        self.DATASET_PATH: Path = self._pick("DATASET_PATH", cands(
+            ("pune_dataset.parquet",), ("v6", "dataset", "pune_dataset.parquet")))
+        self.MODEL_PATH: Path = self._pick("MODEL_PATH", cands(("cb_res_mean.cbm",)) + [self.BASE_DIR / "cb_res_mean.cbm"])
+        self.MODEL_SUMMARY_PATH: Path = self._pick("MODEL_SUMMARY_PATH", cands(
+            ("pune_v6_model_summary.json",), ("v6", "model", "pune_v6_model_summary.json")))
+        self.BOUNDARY_PATH: Path = self._pick("BOUNDARY_PATH", cands(
+            ("pune-admin-wards_2017.geojson",), ("v6", "extras", "pune-admin-wards_2017.geojson"),
+            ("v6", "dataset", "pune-admin-wards_2017.geojson")))
 
         self.REPORTS_DIR: Path = self.OUTPUT_DIR / "reports"
         self.POINTS_DIR: Path = self.OUTPUT_DIR / "point_level"

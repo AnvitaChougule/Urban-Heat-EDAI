@@ -21,53 +21,62 @@ export default function EnvironmentalAnalysis() {
   const [binnedData, setBinnedData] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const [overviewError, setOverviewError] = useState('');
+  const [curveError, setCurveError] = useState('');
+  const [curveLoading, setCurveLoading] = useState(false);
+
+  const describeError = (err) =>
+    err?.response?.data?.detail || err?.response?.data?.error || err?.response?.data?.message || err?.message || 'Request failed';
+
+  // No made-up numbers on failure: show the error instead, so a broken ML service can't pass for real data.
   useEffect(() => {
     environmentAPI.getOverview()
       .then((res) => {
         if (res.data.success && res.data.correlations) {
           setCorrelations(res.data.correlations);
+          setOverviewError('');
+        } else {
+          setOverviewError('The ML service returned no correlation data.');
         }
       })
       .catch((err) => {
-        console.warn('Environment overview fallback:', err);
-        setCorrelations([
-          { feature: 'NDBI', correlation: 0.684, direction: 'positive', strength: 'strong' },
-          { feature: 'impervious_frac', correlation: 0.612, direction: 'positive', strength: 'strong' },
-          { feature: 'bldg_frac', correlation: 0.485, direction: 'positive', strength: 'moderate' },
-          { feature: 'canyon_hw', correlation: 0.382, direction: 'positive', strength: 'moderate' },
-          { feature: 'era5_ssrd_wm2', correlation: 0.295, direction: 'positive', strength: 'moderate' },
-          { feature: 'albedo', correlation: -0.320, direction: 'negative', strength: 'moderate' },
-          { feature: 'MNDWI', correlation: -0.415, direction: 'negative', strength: 'moderate' },
-          { feature: 'wind_speed', correlation: -0.521, direction: 'negative', strength: 'strong' },
-          { feature: 'wc_tree', correlation: -0.635, direction: 'negative', strength: 'strong' },
-          { feature: 'NDVI', correlation: -0.712, direction: 'negative', strength: 'strong' }
-        ]);
+        console.warn('Environment overview failed:', err);
+        setCorrelations([]);
+        setOverviewError(describeError(err));
       })
       .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
+    setCurveLoading(true);
     environmentAPI.getCorrelation(selectedFeature)
       .then((res) => {
-        if (res.data.success && res.data.binned_distribution) {
-          setBinnedData(res.data.binned_distribution);
+        const rows = res.data.success ? res.data.binned_distribution : null;
+        if (rows && rows.length) {
+          setBinnedData(rows);
+          setCurveError('');
+        } else {
+          setBinnedData([]);
+          setCurveError(`No decile data available for ${selectedFeature}.`);
         }
       })
       .catch((err) => {
-        // Fallback synthetic decile curve
-        const curve = [];
-        for (let i = 1; i <= 10; i++) {
-          const val = selectedFeature === 'NDVI' ? 0.05 * i : selectedFeature === 'NDBI' ? 0.04 * i : 0.1 * i;
-          const lst = selectedFeature === 'NDVI' ? 41.0 - 0.9 * i : 33.0 + 0.8 * i;
-          curve.push({
-            bin_label: `D${i}`,
-            feature_value: parseFloat(val.toFixed(2)),
-            mean_lst: parseFloat(lst.toFixed(2))
-          });
-        }
-        setBinnedData(curve);
-      });
+        console.warn('Decile curve failed:', err);
+        setBinnedData([]);
+        setCurveError(describeError(err));
+      })
+      .finally(() => setCurveLoading(false));
   }, [selectedFeature]);
+
+  const ErrorNote = ({ msg }) => (
+    <div className="h-full w-full flex items-center justify-center text-center text-xs text-rose-300 px-6">
+      <div>
+        <p className="font-semibold">Could not load data from the ML service.</p>
+        <p className="text-slate-400 mt-1 font-mono break-all">{msg}</p>
+        <p className="text-slate-500 mt-2">Check that the ML service is running and can find data/v6/dataset/pune_dataset.parquet, then reload.</p>
+      </div>
+    </div>
+  );
 
   return (
     <div className="flex-1 flex flex-col min-h-screen bg-slate-900">
@@ -106,6 +115,9 @@ export default function EnvironmentalAnalysis() {
           </div>
 
           <div className="h-72 w-full">
+            {overviewError ? <ErrorNote msg={overviewError} /> : loading ? (
+              <div className="h-full flex items-center justify-center text-xs text-slate-500">Loading correlations…</div>
+            ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={correlations}
@@ -128,6 +140,7 @@ export default function EnvironmentalAnalysis() {
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
+            )}
           </div>
         </div>
 
@@ -154,6 +167,9 @@ export default function EnvironmentalAnalysis() {
           </div>
 
           <div className="h-64 w-full">
+            {curveError ? <ErrorNote msg={curveError} /> : curveLoading && !binnedData.length ? (
+              <div className="h-full flex items-center justify-center text-xs text-slate-500">Loading decile curve…</div>
+            ) : (
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={binnedData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
@@ -173,6 +189,7 @@ export default function EnvironmentalAnalysis() {
                 />
               </LineChart>
             </ResponsiveContainer>
+            )}
           </div>
         </div>
       </main>
